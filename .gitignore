@@ -1,0 +1,15 @@
+# Local APFS clone & signing state
+Orca-Resigned.app/
+resigned-stamp.json
+update-staging/
+
+# Compiled local macOS native binaries (rebuild via README commands)
+orca-glass-backdrop
+native/orca_native_glass.node
+
+# Runtime logs & verification captures
+*.log
+native/verify/
+
+# OS / editor artifacts
+.DS_Store

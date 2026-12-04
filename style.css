@@ -1,0 +1,993 @@
+/* ==========================================================================
+   Orca Glass v2 — Apple macOS 27 Liquid Glass & Frosted Glass Stylesheet
+   Target: Orca v1.4.287 over NSGlassEffectView / vibrancy backdrop
+   ========================================================================== */
+
+:root {
+  /* Dynamic alpha tokens (overridden at runtime by inject.cjs v2) */
+  --og-surface-alpha: 0.14;
+  --og-sidebar-alpha: 0.08;
+  --og-chat-alpha: 0.14;
+  --og-composer-alpha: 0.44;
+  --og-card-alpha: 0.40;
+  --og-titlebar-alpha: 0.10;
+  --og-status-bar-alpha: 0.10;
+  --og-editor-alpha: 0.16;
+
+  /* Airy Liquid Glass layer tints (painted once per shell, never stacked) */
+  --og-surface-bg: rgba(250, 252, 255, var(--og-surface-alpha));
+  --og-sidebar-bg: rgba(246, 248, 252, var(--og-sidebar-alpha));
+  --og-chat-bg: rgba(250, 252, 255, var(--og-chat-alpha));
+  --og-composer-bg: rgba(255, 255, 255, var(--og-composer-alpha));
+  --og-card-bg: rgba(255, 255, 255, var(--og-card-alpha));
+  --og-titlebar-bg: rgba(248, 250, 254, var(--og-titlebar-alpha));
+  --og-status-bar-bg: rgba(246, 248, 252, var(--og-status-bar-alpha));
+  --og-editor-bg: rgba(252, 253, 255, var(--og-editor-alpha));
+  --og-popover-bg: rgba(250, 252, 255, 0.92);
+  --og-menu-bg: rgba(251, 252, 255, 0.95);
+  --og-dialog-bg: rgba(250, 252, 255, 0.92);
+  --og-sticky-bg: rgba(246, 248, 253, 0.96);
+  --og-floating-panel-bg: rgba(248, 250, 254, 0.90);
+  --og-floating-panel-header-bg: rgba(242, 245, 252, 0.94);
+  --og-tooltip-bg: rgba(252, 253, 255, 0.92);
+  --og-tooltip-fg: #0c0e14;
+  --og-tooltip-arrow: #f6f8fc;
+  --og-tooltip-border: rgba(12, 16, 28, 0.14);
+  --og-inverted-fg: #ffffff;
+
+  /* Optical rims, specular highlights & subtle inner pill tints */
+  --og-glass-border: rgba(255, 255, 255, 0.56);
+  --og-hairline: rgba(12, 16, 28, 0.09);
+  --og-hairline-strong: rgba(12, 16, 28, 0.16);
+  --og-specular-top: rgba(255, 255, 255, 0.82);
+  --og-specular-soft: rgba(255, 255, 255, 0.44);
+  --og-pill-bg: rgba(255, 255, 255, 0.46);
+  --og-pill-hover: rgba(255, 255, 255, 0.28);
+  --og-pill-border: rgba(255, 255, 255, 0.72);
+  --og-muted-tint: rgba(12, 16, 28, 0.055);
+  --og-accent-tint: rgba(12, 16, 28, 0.085);
+
+  /* Chat element glass surfaces */
+  --og-chat-user-bg: rgba(255, 255, 255, 0.36);
+  --og-chat-code-bg: rgba(12, 16, 28, 0.045);
+  --og-chat-inline-code-bg: rgba(12, 16, 28, 0.06);
+
+  /* High-legibility typography over optical glass */
+  --og-chat-fg: rgba(12, 16, 28, 0.90);
+  --og-chat-fg-strong: #090b10;
+  --og-chat-fg-faint: rgba(12, 16, 28, 0.58);
+
+  /* Ambient elevation shadows */
+  --og-shadow-pill: 0 2px 10px rgba(12, 16, 28, 0.07), 0 1px 2px rgba(12, 16, 28, 0.04);
+  --og-shadow-card: 0 6px 22px rgba(12, 16, 28, 0.07), 0 1px 3px rgba(12, 16, 28, 0.04);
+  --og-shadow-composer: 0 12px 36px rgba(12, 16, 28, 0.10), 0 2px 6px rgba(12, 16, 28, 0.05);
+  --og-shadow-overlay: 0 20px 52px rgba(12, 16, 28, 0.18), 0 4px 12px rgba(12, 16, 28, 0.07);
+
+  /* Scrollbars */
+  --og-scrollbar-thumb: rgba(12, 16, 28, 0.20);
+  --og-scrollbar-thumb-hover: rgba(12, 16, 28, 0.36);
+
+  /* Host Orca token bridge */
+  --foreground: #0c0e14 !important;
+  --card-foreground: #0c0e14 !important;
+  --popover-foreground: #0c0e14 !important;
+  --sidebar-foreground: #0c0e14 !important;
+  --worktree-sidebar-foreground: #0c0e14 !important;
+  --muted-foreground: rgba(12, 16, 28, 0.64) !important;
+  --accent-foreground: #0c0e14 !important;
+  --tab-active-foreground: #090b10 !important;
+  --tab-inactive-foreground: rgba(12, 16, 28, 0.64) !important;
+
+  --chat-foreground: var(--og-chat-fg) !important;
+  --chat-foreground-strong: var(--og-chat-fg-strong) !important;
+  --chat-foreground-faint: var(--og-chat-fg-faint) !important;
+
+  --background: var(--og-surface-bg) !important;
+  --card: var(--og-card-bg) !important;
+  --popover: var(--og-popover-bg) !important;
+  --floating-surface: var(--og-popover-bg) !important;
+  --dialog-surface: var(--og-dialog-bg) !important;
+  --muted: var(--og-muted-tint) !important;
+  --secondary: rgba(255, 255, 255, 0.34) !important;
+  --accent: var(--og-accent-tint) !important;
+
+  --worktree-sidebar: var(--og-sidebar-bg) !important;
+  --worktree-sidebar-accent: rgba(12, 16, 28, 0.06) !important;
+  --worktree-sidebar-active: var(--og-card-bg) !important;
+  --worktree-sidebar-active-border: var(--og-glass-border) !important;
+  --worktree-sidebar-border: var(--og-hairline) !important;
+  --worktree-sidebar-section-divider: var(--og-hairline) !important;
+
+  --sidebar: var(--og-sidebar-bg) !important;
+  --sidebar-accent: rgba(12, 16, 28, 0.06) !important;
+  --sidebar-border: var(--og-hairline) !important;
+
+  --bg-titlebar: var(--og-titlebar-bg) !important;
+  --tab-bar: transparent !important;
+  --tab-active: var(--og-pill-bg) !important;
+  --tab-inactive: transparent !important;
+
+  --border: var(--og-hairline) !important;
+  --input: var(--og-hairline-strong) !important;
+  --split-divider: var(--og-hairline) !important;
+  --split-divider-hover: var(--og-hairline-strong) !important;
+  --editor-surface: var(--og-editor-bg) !important;
+}
+
+:root.dark {
+  /* Dynamic alpha tokens (overridden at runtime by inject.cjs v2) */
+  --og-surface-alpha: 0.22;
+  --og-sidebar-alpha: 0.16;
+  --og-chat-alpha: 0.22;
+  --og-composer-alpha: 0.14;
+  --og-card-alpha: 0.12;
+  --og-titlebar-alpha: 0.18;
+  --og-status-bar-alpha: 0.18;
+  --og-editor-alpha: 0.22;
+
+  /* Dark Liquid Glass: airy dark panes + luminous white-tinted floating glass */
+  --og-surface-bg: rgba(14, 16, 22, var(--og-surface-alpha));
+  --og-sidebar-bg: rgba(12, 14, 20, var(--og-sidebar-alpha));
+  --og-chat-bg: rgba(14, 16, 22, var(--og-chat-alpha));
+  --og-composer-bg: rgba(255, 255, 255, var(--og-composer-alpha));
+  --og-card-bg: rgba(255, 255, 255, var(--og-card-alpha));
+  --og-titlebar-bg: rgba(14, 16, 22, var(--og-titlebar-alpha));
+  --og-status-bar-bg: rgba(12, 14, 20, var(--og-status-bar-alpha));
+  --og-editor-bg: rgba(14, 16, 22, var(--og-editor-alpha));
+  --og-popover-bg: rgba(24, 27, 36, 0.92);
+  --og-menu-bg: rgba(24, 27, 36, 0.95);
+  --og-dialog-bg: rgba(22, 25, 34, 0.92);
+  --og-sticky-bg: rgba(18, 21, 30, 0.96);
+  --og-floating-panel-bg: rgba(20, 23, 32, 0.90);
+  --og-floating-panel-header-bg: rgba(16, 19, 27, 0.94);
+  --og-tooltip-bg: rgba(24, 27, 36, 0.92);
+  --og-tooltip-fg: #f4f6fb;
+  --og-tooltip-arrow: #1b1e28;
+  --og-tooltip-border: rgba(255, 255, 255, 0.18);
+  --og-inverted-fg: #11131a;
+
+  /* Optical rims, specular highlights & subtle inner pill tints */
+  --og-glass-border: rgba(255, 255, 255, 0.18);
+  --og-hairline: rgba(255, 255, 255, 0.10);
+  --og-hairline-strong: rgba(255, 255, 255, 0.18);
+  --og-specular-top: rgba(255, 255, 255, 0.26);
+  --og-specular-soft: rgba(255, 255, 255, 0.11);
+  --og-pill-bg: rgba(255, 255, 255, 0.14);
+  --og-pill-hover: rgba(255, 255, 255, 0.08);
+  --og-pill-border: rgba(255, 255, 255, 0.22);
+  --og-muted-tint: rgba(255, 255, 255, 0.07);
+  --og-accent-tint: rgba(255, 255, 255, 0.12);
+
+  /* Chat element glass surfaces */
+  --og-chat-user-bg: rgba(255, 255, 255, 0.10);
+  --og-chat-code-bg: rgba(0, 0, 0, 0.24);
+  --og-chat-inline-code-bg: rgba(255, 255, 255, 0.09);
+
+  /* High-legibility typography over dark optical glass */
+  --og-chat-fg: rgba(240, 244, 255, 0.92);
+  --og-chat-fg-strong: #ffffff;
+  --og-chat-fg-faint: rgba(226, 232, 248, 0.60);
+
+  /* Ambient elevation shadows */
+  --og-shadow-pill: 0 2px 10px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.18);
+  --og-shadow-card: 0 8px 26px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
+  --og-shadow-composer: 0 14px 40px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.22);
+  --og-shadow-overlay: 0 24px 56px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.32);
+
+  /* Scrollbars */
+  --og-scrollbar-thumb: rgba(255, 255, 255, 0.20);
+  --og-scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+
+  /* Host Orca token bridge */
+  --foreground: #f4f6fb !important;
+  --card-foreground: #f4f6fb !important;
+  --popover-foreground: #f4f6fb !important;
+  --sidebar-foreground: #f4f6fb !important;
+  --worktree-sidebar-foreground: #f4f6fb !important;
+  --muted-foreground: rgba(235, 240, 252, 0.68) !important;
+  --accent-foreground: #f4f6fb !important;
+  --tab-active-foreground: #ffffff !important;
+  --tab-inactive-foreground: rgba(235, 240, 252, 0.66) !important;
+
+  --background: var(--og-surface-bg) !important;
+  --card: var(--og-card-bg) !important;
+  --popover: var(--og-popover-bg) !important;
+  --floating-surface: var(--og-popover-bg) !important;
+  --dialog-surface: var(--og-dialog-bg) !important;
+  --muted: var(--og-muted-tint) !important;
+  --secondary: rgba(255, 255, 255, 0.10) !important;
+  --accent: var(--og-accent-tint) !important;
+
+  --worktree-sidebar: var(--og-sidebar-bg) !important;
+  --worktree-sidebar-accent: rgba(255, 255, 255, 0.09) !important;
+  --worktree-sidebar-active: var(--og-card-bg) !important;
+  --worktree-sidebar-active-border: var(--og-glass-border) !important;
+  --worktree-sidebar-border: var(--og-hairline) !important;
+  --worktree-sidebar-section-divider: var(--og-hairline) !important;
+
+  --sidebar: var(--og-sidebar-bg) !important;
+  --sidebar-accent: rgba(255, 255, 255, 0.09) !important;
+  --sidebar-border: var(--og-hairline) !important;
+
+  --bg-titlebar: var(--og-titlebar-bg) !important;
+  --tab-bar: transparent !important;
+  --tab-active: var(--og-pill-bg) !important;
+  --tab-inactive: transparent !important;
+
+  --border: var(--og-hairline) !important;
+  --input: var(--og-hairline-strong) !important;
+  --split-divider: var(--og-hairline) !important;
+  --split-divider-hover: var(--og-hairline-strong) !important;
+  --editor-surface: var(--og-editor-bg) !important;
+}
+
+/* Explicit chat scheme synchronization when chat pane overrides light/dark */
+[data-native-chat-scheme="light"] {
+  --og-chat-fg: rgba(12, 16, 28, 0.90);
+  --og-chat-fg-strong: #090b10;
+  --og-chat-fg-faint: rgba(12, 16, 28, 0.58);
+}
+
+[data-native-chat-scheme="dark"] {
+  --og-chat-fg: rgba(240, 244, 255, 0.92);
+  --og-chat-fg-strong: #ffffff;
+  --og-chat-fg-faint: rgba(226, 232, 248, 0.60);
+}
+
+/* ==========================================================================
+   Frosted Preset Overrides: Minimal Matte Glass (no specular rim highlights)
+   ========================================================================== */
+
+:root[data-orca-glass="frosted"] {
+  --og-specular-top: transparent;
+  --og-specular-soft: transparent;
+  --og-glass-border: rgba(12, 16, 28, 0.10);
+  --og-pill-border: rgba(12, 16, 28, 0.11);
+  --og-shadow-pill: 0 1px 3px rgba(12, 16, 28, 0.05);
+  --og-shadow-card: 0 3px 14px rgba(12, 16, 28, 0.05);
+  --og-shadow-composer: 0 6px 22px rgba(12, 16, 28, 0.07);
+  --og-shadow-overlay: 0 14px 36px rgba(12, 16, 28, 0.14);
+}
+
+:root.dark[data-orca-glass="frosted"] {
+  --og-specular-top: transparent;
+  --og-specular-soft: transparent;
+  --og-glass-border: rgba(255, 255, 255, 0.11);
+  --og-pill-border: rgba(255, 255, 255, 0.12);
+  --og-shadow-pill: 0 1px 4px rgba(0, 0, 0, 0.20);
+  --og-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.24);
+  --og-shadow-composer: 0 8px 26px rgba(0, 0, 0, 0.30);
+  --og-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.48);
+}
+
+/* ==========================================================================
+   1. Full-Window Transparent Root & Splitters / Seams
+   ========================================================================== */
+
+html,
+body,
+#root,
+.app-layout {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+:root[data-orca-backdrop^="liquid-glass"]:not([data-orca-fullscreen="1"]) #root,
+:root[data-orca-backdrop^="liquid-glass"]:not([data-orca-fullscreen="1"]) .app-layout {
+  border-radius: var(--og-corner-radius, 12px);
+  overflow: hidden;
+}
+
+:root[data-window-material] body:is([data-modal-overlay-open], [data-onboarding-overlay-open]) {
+  background-color: transparent !important;
+}
+
+.tab-group-split-resize-handle {
+  background-color: transparent !important;
+}
+
+.workspace-sidebar-seam {
+  background: none !important;
+  border-left-color: var(--og-hairline) !important;
+}
+
+/* ==========================================================================
+   2. Left Sidebar (Single Layer Budget: Paint Shell Once, Keep Children Clear)
+   ========================================================================== */
+
+[data-app-left-column] {
+  background-color: transparent !important;
+}
+
+[data-app-rail-nav] {
+  background-color: var(--og-sidebar-bg) !important;
+  border-right: 1px solid var(--og-hairline) !important;
+  box-shadow: inset -1px 0 0 var(--og-specular-soft);
+}
+
+#worktree-sidebar,
+[data-sidebar-content-shell] {
+  background-color: var(--og-sidebar-bg) !important;
+  border-color: var(--og-hairline) !important;
+}
+
+.titlebar-left {
+  background-color: var(--og-sidebar-bg) !important;
+  box-shadow: inset 0 -1px 0 var(--og-hairline), inset 0 1px 0 var(--og-specular-soft) !important;
+}
+
+.titlebar-left.titlebar-left-floating {
+  background-color: var(--og-titlebar-bg) !important;
+  box-shadow: inset 0 -1px 0 var(--og-hairline), inset 0 1px 0 var(--og-specular-soft) !important;
+}
+
+/* Keep intermediate sidebar containers strictly transparent (zero alpha stacking) */
+[data-sidebar-content-viewport],
+[data-worktree-sidebar-container],
+[data-worktree-sidebar],
+#workspace-list-region {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+[data-sidebar-bots-split] {
+  border-color: var(--og-hairline) !important;
+}
+
+/* Unpinned virtual headers stay transparent (zero redundant strip when inline) */
+[data-worktree-sticky-header]:not([data-worktree-sticky-header-active]),
+[data-activity-sticky-header]:not([data-activity-sticky-header-active]),
+[data-bot-panel-sticky-header]:not([data-scrolled-under])::before {
+  background-color: transparent !important;
+}
+
+/* Bot item detail header: unstick & keep transparent so it flows seamlessly over glass without dark block or overlap */
+[data-bot-item-pane] .sticky.bg-\[var\(--bot-item-surface\,var\(--sidebar\)\)\],
+.sticky.bg-\[var\(--bot-item-surface\,var\(--sidebar\)\)\] {
+  position: static !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Active sticky headers & sticky list bars: high-opacity frosted occlusion so scrolling items never bleed through */
+[data-worktree-sticky-header-active],
+[data-activity-sticky-header-active],
+[data-bot-panel-sticky-header][data-scrolled-under]::before,
+.sticky.bg-worktree-sidebar,
+.sticky.bg-sidebar,
+.sticky.bg-sidebar\/95,
+.sticky.bg-background,
+.sticky.bg-background\/95,
+.sticky.bg-card,
+.sticky.bg-muted,
+.sticky.bg-muted\/90,
+.sticky.bg-chat-sheet,
+.sticky[class*="color-mix(in_srgb,var(--muted)"] {
+  background-color: var(--og-sticky-bg) !important;
+}
+
+:where(:root:not([data-reduce-effects])) [data-worktree-sticky-header-active],
+:where(:root:not([data-reduce-effects])) [data-activity-sticky-header-active],
+:where(:root:not([data-reduce-effects])) [data-bot-panel-sticky-header][data-scrolled-under]::before,
+:where(:root:not([data-reduce-effects])) .sticky.bg-worktree-sidebar,
+:where(:root:not([data-reduce-effects])) .sticky.bg-sidebar,
+:where(:root:not([data-reduce-effects])) .sticky.bg-sidebar\/95,
+:where(:root:not([data-reduce-effects])) .sticky.bg-background,
+:where(:root:not([data-reduce-effects])) .sticky.bg-background\/95,
+:where(:root:not([data-reduce-effects])) .sticky.bg-card,
+:where(:root:not([data-reduce-effects])) .sticky.bg-muted,
+:where(:root:not([data-reduce-effects])) .sticky.bg-muted\/90,
+:where(:root:not([data-reduce-effects])) .sticky.bg-chat-sheet,
+:where(:root:not([data-reduce-effects])) .sticky[class*="color-mix(in_srgb,var(--muted)"] {
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+}
+
+[data-worktree-sticky-header-active],
+[data-activity-sticky-header-active],
+[data-bot-panel-sticky-header][data-scrolled-under]::before {
+  box-shadow: inset 0 1px 0 var(--og-specular-soft), 0 4px 14px rgba(12, 16, 28, 0.08) !important;
+}
+
+:root.dark [data-worktree-sticky-header-active],
+:root.dark [data-activity-sticky-header-active],
+:root.dark [data-bot-panel-sticky-header][data-scrolled-under]::before {
+  box-shadow: inset 0 1px 0 var(--og-specular-soft), 0 4px 16px rgba(0, 0, 0, 0.30) !important;
+}
+
+/* Sleek Liquid Glass search capsule */
+[data-sidebar-content-viewport] button.bg-worktree-sidebar-foreground\/5 {
+  border-radius: 10px !important;
+  background-color: var(--og-pill-hover) !important;
+  border: 1px solid var(--og-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+[data-sidebar-content-viewport] button.bg-worktree-sidebar-foreground\/5:hover {
+  background-color: var(--og-pill-bg) !important;
+  border-color: var(--og-pill-border) !important;
+}
+
+/* Sidebar nav links (Agents Dashboard / Tasks) */
+[data-contextual-tour-target="agents-sidebar"],
+[data-contextual-tour-target="sidebar-tasks"] {
+  border-radius: 9px !important;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+[data-contextual-tour-target="agents-sidebar"]:hover,
+[data-contextual-tour-target="sidebar-tasks"]:hover {
+  background-color: var(--og-pill-hover) !important;
+}
+
+/* Worktree & Bot cards: inactive transparent, luminous floating glass when active */
+[data-worktree-card-surface="true"] {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+[data-worktree-card-surface="true"].worktree-sidebar-card-hover:hover,
+[data-worktree-card-surface="true"][data-worktree-card-menu-open] {
+  background: var(--og-pill-hover) !important;
+  border-color: var(--og-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft) !important;
+}
+
+[data-worktree-card-surface="true"][data-worktree-card-selected]:not([data-worktree-card-active]) {
+  background: var(--og-pill-hover) !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft) !important;
+}
+
+[data-worktree-card-surface="true"][data-worktree-card-active="primary"],
+[data-worktree-family-segment="primary"] {
+  background: var(--og-card-bg) !important;
+  border: 1px solid var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-pill) !important;
+}
+
+[data-worktree-card-surface="true"][data-worktree-card-active="secondary"],
+[data-worktree-family-segment="secondary"] {
+  background: var(--og-pill-hover) !important;
+  border: 1px solid var(--og-hairline-strong) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft) !important;
+}
+
+/* Soft translucent inner metadata chips (never opaque stark-white stickers) */
+[data-worktree-card-meta-row] {
+  background: transparent !important;
+}
+
+[data-worktree-card-surface="true"] [data-variant="hostContext"],
+[data-worktree-card-surface="true"] .compact-agent-summary-button,
+[data-worktree-card-surface="true"] .bg-worktree-sidebar-accent\/35,
+[data-worktree-card-surface="true"] .bg-worktree-sidebar {
+  background-color: var(--og-muted-tint) !important;
+  border-color: var(--og-hairline) !important;
+  box-shadow: none !important;
+}
+
+[data-worktree-card-surface="true"] .compact-agent-summary-button:hover {
+  background-color: var(--og-accent-tint) !important;
+}
+
+[data-worktree-card-surface="true"] .bg-background {
+  background-color: var(--og-muted-tint) !important;
+  border-color: var(--og-hairline) !important;
+}
+
+/* ==========================================================================
+   3. Top Titlebar & Floating Liquid Glass Capsule Tabs
+   ========================================================================== */
+
+.titlebar,
+[data-tab-group-strip-id] {
+  background-color: var(--og-titlebar-bg) !important;
+  border-bottom-color: var(--og-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft);
+}
+
+.titlebar [data-tab-group-strip-id],
+.titlebar .workspace-tab-drag-strip,
+.workspace-tab-drag-strip {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+[data-tab-group-strip-id] [data-tab-id] {
+  height: calc(100% - 8px) !important;
+  margin: 4px 2px !important;
+  border-radius: 9px !important;
+  border: 1px solid transparent !important;
+  border-right-color: transparent !important;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+}
+
+[data-tab-group-strip-id] [data-tab-id][data-active="false"] {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+[data-tab-group-strip-id] [data-tab-id][data-active="false"]:hover {
+  background-color: var(--og-pill-hover) !important;
+  border-color: var(--og-hairline) !important;
+}
+
+/* Liquid Glass floating capsule active tab (default) */
+[data-tab-group-strip-id] [data-tab-id][data-active="true"] {
+  background-color: var(--og-pill-bg) !important;
+  border: 1px solid var(--og-pill-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-pill) !important;
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+}
+
+:root:not([data-orca-glass="frosted"]) [data-tab-group-strip-id] [data-tab-id] .bg-tab-active-indicator {
+  opacity: 0 !important;
+}
+
+/* Frosted preset active tab: minimal flat matte pill + subtle indicator */
+:root[data-orca-glass="frosted"] [data-tab-group-strip-id] [data-tab-id][data-active="true"] {
+  background-color: var(--og-pill-bg) !important;
+  border: 1px solid var(--og-hairline) !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-orca-glass="frosted"] [data-tab-group-strip-id] [data-tab-id] .bg-tab-active-indicator {
+  opacity: 0.65 !important;
+}
+
+/* ==========================================================================
+   4. Center Chat Pane, Composer Card, Messages & Code Blocks
+   ========================================================================== */
+
+[data-tab-group-body-id][data-translucent-tab-body] {
+  background-color: transparent !important;
+}
+
+/* Defeat inline [data-native-chat-root] tokens and [data-window-material] canvas mixes */
+:root:is([data-theme-background], [data-window-material]) :is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id]) [data-native-chat-root],
+:is([data-native-chat-root], .native-chat-appearance) {
+  --chat-canvas: transparent !important;
+  --chat-pane: transparent !important;
+  --chat-composer-base: transparent !important;
+  --chat-composer-surface: var(--og-composer-bg) !important;
+  --chat-composer-border: var(--og-glass-border) !important;
+  --chat-foreground: var(--og-chat-fg) !important;
+  --chat-foreground-strong: var(--og-chat-fg-strong) !important;
+  --chat-foreground-faint: var(--og-chat-fg-faint) !important;
+  --chat-user-surface: var(--og-chat-user-bg) !important;
+  --chat-user-border: var(--og-glass-border) !important;
+  --chat-code-surface: var(--og-chat-code-bg) !important;
+  --chat-code-border: var(--og-hairline) !important;
+  --chat-inline-code-surface: var(--og-chat-inline-code-bg) !important;
+  --chat-inline-code-border-color: var(--og-hairline) !important;
+  background-color: var(--og-chat-bg) !important;
+}
+
+/* Force all intermediate chat & dock wrappers strictly transparent (no band behind card!) */
+.native-chat-pane-shell,
+.bg-chat-canvas,
+.bg-chat-pane,
+[data-native-chat-dock],
+[data-composer-field],
+.native-chat-composer-gutter {
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Frost ONLY the floating rounded composer card */
+.native-chat-composer-card {
+  border-radius: 16px !important;
+  background-color: var(--og-composer-bg) !important;
+  border: 1px solid var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-composer) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+[data-native-chat-queue] {
+  background-color: var(--og-muted-tint) !important;
+  border-color: var(--og-hairline) !important;
+}
+
+/* User message bubbles & markdown code blocks over glass */
+.bg-chat-user-surface {
+  background-color: var(--og-chat-user-bg) !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft), 0 2px 10px rgba(12, 16, 28, 0.05);
+}
+
+:root.dark .bg-chat-user-surface {
+  box-shadow: inset 0 1px 0 var(--og-specular-soft), 0 2px 12px rgba(0, 0, 0, 0.22);
+}
+
+[data-native-chat-code-block],
+.native-chat-markdown pre:not([data-native-chat-code-content]),
+div[data-native-chat-code-content="true"] {
+  background-color: var(--og-chat-code-bg) !important;
+  border-color: var(--og-hairline) !important;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft);
+}
+
+.native-chat-markdown code {
+  background: var(--og-chat-inline-code-bg) !important;
+  border-color: var(--og-hairline) !important;
+}
+
+.native-chat-markdown pre code {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+[data-native-chat-find-skip="true"] {
+  background: transparent !important;
+}
+
+[data-bot-home-banner] {
+  background-color: var(--og-popover-bg) !important;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-pill) !important;
+}
+
+/* ==========================================================================
+   5. Terminal & Code Editor (Single Layer Budget)
+   ========================================================================== */
+
+.xterm,
+.xterm .xterm-viewport,
+.xterm:not(.allow-transparency) .xterm-viewport,
+.xterm .xterm-screen {
+  background-color: transparent !important;
+}
+
+[data-tab-group-body-id]:not([data-translucent-tab-body]) {
+  background-color: var(--og-editor-bg) !important;
+}
+
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor-background,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .margin,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .inputarea.ime-input,
+:root:not([data-orca-editor-transparent="0"]) .monaco-diff-editor,
+:root:not([data-orca-editor-transparent="0"]) .rich-markdown-editor,
+:root:not([data-orca-editor-transparent="0"]) .rich-markdown-editor-shell,
+:root:not([data-orca-editor-transparent="0"]) .markdown-preview {
+  background-color: transparent !important;
+  --vscode-editor-background: transparent;
+  --vscode-editorGutter-background: transparent;
+}
+
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .sticky-widget {
+  background-color: var(--og-popover-bg) !important;
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  border-bottom-color: var(--og-hairline) !important;
+}
+
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .suggest-widget,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .monaco-hover,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .find-widget,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .parameter-hints-widget,
+:root:not([data-orca-editor-transparent="0"]) .monaco-editor .context-view .monaco-menu-container {
+  background-color: var(--og-popover-bg) !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: var(--og-shadow-overlay) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+}
+
+/* ==========================================================================
+   6. Right Sidebar, Plugin Surfaces & Floating Terminal Toggle
+   ========================================================================== */
+
+/* Outer .bg-sidebar paints --sidebar (--og-sidebar-bg) once; nested shells stay clear */
+[data-right-sidebar-panel],
+[data-plugin-panel-surface],
+.right-sidebar-header-drag,
+.right-sidebar-activity-strip,
+webview.bg-background,
+webview[src^="orca-plugin-frame://"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: var(--og-hairline) !important;
+}
+
+.right-sidebar-header-drag {
+  box-shadow: inset 0 -1px 0 var(--og-hairline), inset 0 1px 0 var(--og-specular-soft);
+}
+
+[data-right-sidebar-panel] .bg-card {
+  background-color: var(--og-card-bg) !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-pill);
+}
+
+/* Floating bottom-right terminal button */
+[data-floating-terminal-toggle="true"] button {
+  background-color: var(--og-card-bg) !important;
+  border: 1px solid var(--og-glass-border) !important;
+  color: var(--foreground) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-pill) !important;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+[data-floating-terminal-toggle="true"] button:hover {
+  background-color: var(--og-pill-bg) !important;
+  border-color: var(--og-pill-border) !important;
+}
+
+/* Floating workspace panel: high-opacity frosted shell + single-layer body */
+[data-floating-terminal-panel] > div {
+  background-color: var(--og-floating-panel-bg) !important;
+  backdrop-filter: blur(36px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(190%) !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-overlay) !important;
+}
+
+[data-floating-terminal-panel] > div > [data-floating-terminal-shortcut-surface] {
+  background-color: var(--og-floating-panel-header-bg) !important;
+  border-bottom-color: var(--og-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft);
+}
+
+[data-floating-terminal-panel] > div > .bg-background,
+[data-floating-terminal-panel] [data-tab-group-body-id] {
+  background-color: transparent !important;
+}
+
+/* ==========================================================================
+   7. Bottom Status Bar
+   ========================================================================== */
+
+[data-orca-status-bar] {
+  background-color: var(--og-status-bar-bg) !important;
+  border-top-color: var(--og-hairline) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft);
+}
+
+/* ==========================================================================
+   8. Elevated Overlays: Popovers, Menus, Dialogs, Toasts, Docks, Cards
+   ========================================================================== */
+
+:where([data-radix-popper-content-wrapper]) > :not([class*="notice-surface"]),
+[role="dialog"]:not([data-overlay-focus-scope="parent"]),
+[role="alertdialog"],
+[role="menu"],
+[role="listbox"]:not([data-worktree-sidebar]),
+[data-slot="dialog-content"],
+[data-slot="command-dialog-content"],
+[data-slot="popover-content"],
+[data-slot="hover-card-content"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-native-chat-context-menu],
+[data-slot="select-content"],
+[data-slot="sheet-content"],
+[data-slot="command"],
+[data-native-chat-find-bar],
+[data-terminal-search-root],
+[data-agent-launch-pane-notice],
+[data-connector-setup-surface],
+[data-sonner-toast],
+.notification-card-stack > *,
+.rich-markdown-link-bubble,
+[data-overlay-focus-scope="parent"] > .bg-card {
+  background-color: var(--og-popover-bg) !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-overlay) !important;
+}
+
+:where(:root:not([data-reduce-effects])) :where([data-radix-popper-content-wrapper]) > :not([class*="notice-surface"]),
+:where(:root:not([data-reduce-effects])) [role="dialog"]:not([data-overlay-focus-scope="parent"]),
+:where(:root:not([data-reduce-effects])) [role="alertdialog"],
+:where(:root:not([data-reduce-effects])) [role="menu"],
+:where(:root:not([data-reduce-effects])) [role="listbox"]:not([data-worktree-sidebar]),
+:where(:root:not([data-reduce-effects])) [data-slot="dialog-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="command-dialog-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="popover-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="hover-card-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="context-menu-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="context-menu-sub-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="dropdown-menu-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="dropdown-menu-sub-content"],
+:where(:root:not([data-reduce-effects])) [data-native-chat-context-menu],
+:where(:root:not([data-reduce-effects])) [data-slot="select-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="sheet-content"],
+:where(:root:not([data-reduce-effects])) [data-slot="command"],
+:where(:root:not([data-reduce-effects])) [data-native-chat-find-bar],
+:where(:root:not([data-reduce-effects])) [data-terminal-search-root],
+:where(:root:not([data-reduce-effects])) [data-agent-launch-pane-notice],
+:where(:root:not([data-reduce-effects])) [data-connector-setup-surface],
+:where(:root:not([data-reduce-effects])) [data-sonner-toast],
+:where(:root:not([data-reduce-effects])) .notification-card-stack > *,
+:where(:root:not([data-reduce-effects])) .rich-markdown-link-bubble,
+:where(:root:not([data-reduce-effects])) [data-overlay-focus-scope="parent"] > .bg-card {
+  backdrop-filter: blur(32px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(185%) !important;
+}
+
+/* Dedicated ultra-legible surface for right-click / dropdown / submenus */
+[role="menu"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-native-chat-context-menu] {
+  background-color: var(--og-menu-bg) !important;
+}
+
+/* Dialogs, AlertDialogs, Command Palette, Sheets, and TerminalPane inner overlay card */
+[role="dialog"]:not([data-overlay-focus-scope="parent"]),
+[role="alertdialog"],
+[data-slot="dialog-content"],
+[data-slot="command-dialog-content"],
+[data-slot="sheet-content"],
+[data-overlay-focus-scope="parent"] > .bg-card {
+  background-color: var(--og-dialog-bg) !important;
+}
+
+/* Prevent double-stacking when command palette or listbox sits inside a dialog/popover */
+:is([role="dialog"]:not([data-overlay-focus-scope="parent"]), [role="alertdialog"], [data-slot="dialog-content"], [data-slot="command-dialog-content"], [data-slot="popover-content"]) :is([data-slot="command"], [role="listbox"]) {
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Floating cards, Worker Dock, SSH floating terminal, error toasts, banners */
+[data-worker-dock-panel],
+.bg-card.shadow-floating,
+.bg-card\/95,
+.supports-\[backdrop-filter\]\:bg-card\/85,
+[role="status"].bg-card,
+[role="region"].bg-card\/95 {
+  background-color: var(--og-popover-bg) !important;
+  background-image: none !important;
+  border-color: var(--og-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-top), var(--og-shadow-overlay) !important;
+}
+
+:where(:root:not([data-reduce-effects])) :is(
+  [data-worker-dock-panel],
+  .bg-card.shadow-floating,
+  .bg-card\/95,
+  .supports-\[backdrop-filter\]\:bg-card\/85,
+  [role="status"].bg-card,
+  [role="region"].bg-card\/95
+) {
+  backdrop-filter: blur(32px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(185%) !important;
+}
+
+/* Floating micro-controls using bg-background/80-95 (excludes full-screen dim scrims) */
+button.bg-background\/80,
+button.bg-background\/90,
+span.bg-background\/85,
+.bg-background\/95 {
+  background-color: var(--og-popover-bg) !important;
+}
+
+/* Non-tooltip inverted solid badges/pills/toasts */
+:where(.bg-foreground.text-background) {
+  --background: var(--og-inverted-fg) !important;
+}
+
+/* Tooltips (excluding notice-card variant using --notice-surface) */
+[data-slot="tooltip-content"]:not([class*="notice-surface"]),
+[data-radix-popper-content-wrapper] > [role="tooltip"],
+[data-radix-popper-content-wrapper] > .bg-foreground {
+  background-color: var(--og-tooltip-bg) !important;
+  color: var(--og-tooltip-fg) !important;
+  border: 1px solid var(--og-tooltip-border) !important;
+  backdrop-filter: blur(24px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(185%) !important;
+  box-shadow: inset 0 1px 0 var(--og-specular-soft), var(--og-shadow-overlay) !important;
+}
+
+[data-slot="tooltip-content"].bg-foreground,
+[data-slot="tooltip-content"].text-background,
+[data-radix-popper-content-wrapper] > .bg-foreground {
+  --background: var(--og-tooltip-fg) !important;
+}
+
+[data-slot="tooltip-content"] svg.fill-foreground,
+[data-slot="tooltip-content"] .bg-foreground.fill-foreground,
+[data-radix-popper-content-wrapper] > .bg-foreground svg.fill-foreground {
+  background-color: var(--og-tooltip-arrow) !important;
+  fill: var(--og-tooltip-arrow) !important;
+}
+
+/* ==========================================================================
+   9. Form Controls (Switches & Sliders)
+   ========================================================================== */
+
+[data-slot="switch"][data-state="checked"],
+[data-slot="switch-indicator"][data-state="checked"] {
+  background-color: rgba(18, 22, 32, 0.88) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+[data-slot="switch"][data-state="unchecked"],
+[data-slot="switch-indicator"][data-state="unchecked"] {
+  background-color: rgba(12, 16, 28, 0.22) !important;
+  border-color: rgba(12, 16, 28, 0.12) !important;
+}
+
+[data-slot="switch-thumb"] {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(12, 16, 28, 0.28), 0 0.5px 1px rgba(12, 16, 28, 0.16) !important;
+}
+
+[data-slot="slider-thumb"] {
+  background-color: #ffffff !important;
+  border-color: rgba(12, 16, 28, 0.24) !important;
+  box-shadow: 0 1px 3px rgba(12, 16, 28, 0.24), 0 0.5px 1px rgba(12, 16, 28, 0.14) !important;
+}
+
+:root.dark [data-slot="switch"][data-state="checked"],
+:root.dark [data-slot="switch-indicator"][data-state="checked"] {
+  background-color: rgba(244, 246, 251, 0.90) !important;
+}
+
+:root.dark [data-slot="switch"][data-state="unchecked"],
+:root.dark [data-slot="switch-indicator"][data-state="unchecked"] {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+:root.dark [data-slot="switch-thumb"][data-state="checked"] {
+  background-color: #11131a !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+:root.dark [data-slot="switch-thumb"][data-state="unchecked"] {
+  background-color: #f4f6fb !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+:root.dark [data-slot="slider-thumb"] {
+  background-color: #f4f6fb !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42), 0 0.5px 1px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* ==========================================================================
+   10. Crisp Glass Scrollbars
+   ========================================================================== */
+
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--og-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--og-scrollbar-thumb-hover);
+}

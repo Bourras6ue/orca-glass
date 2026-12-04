@@ -1,0 +1,245 @@
+/* ==========================================================================
+   Orca Glass v2 — Plugin <webview> & Fleet Monitor Liquid Glass Styles
+   Target: orca-plugin-frame:// (Fleet Monitor & generic HTML panels)
+   ========================================================================== */
+
+:root,
+html.light {
+  --og-card-alpha: 0.40;
+  --og-wv-glass-card: rgba(255, 255, 255, var(--og-card-alpha, 0.40));
+  --og-wv-card-bg: var(--og-wv-glass-card);
+  --og-wv-card-hover: rgba(255, 255, 255, 0.54);
+  --og-wv-surface-bg: rgba(246, 248, 252, var(--og-sidebar-alpha, 0.08));
+  --og-wv-muted-bg: rgba(12, 16, 28, 0.055);
+  --og-wv-accent-bg: rgba(12, 16, 28, 0.09);
+  --og-wv-pill-bg: rgba(255, 255, 255, 0.56);
+  --og-wv-border: rgba(255, 255, 255, 0.56);
+  --og-wv-border-hover: rgba(255, 255, 255, 0.78);
+  --og-wv-hairline: rgba(12, 16, 28, 0.10);
+  --og-wv-specular: rgba(255, 255, 255, 0.80);
+  --og-wv-shadow: 0 6px 20px rgba(12, 16, 28, 0.07), 0 1px 3px rgba(12, 16, 28, 0.04);
+  --og-wv-fg: #0c0e14;
+  --og-wv-muted-fg: rgba(12, 16, 28, 0.64);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --og-card-alpha: 0.12;
+    --og-wv-glass-card: rgba(255, 255, 255, var(--og-card-alpha, 0.12));
+    --og-wv-card-bg: var(--og-wv-glass-card);
+    --og-wv-card-hover: rgba(255, 255, 255, 0.17);
+    --og-wv-surface-bg: rgba(12, 14, 20, var(--og-sidebar-alpha, 0.16));
+    --og-wv-muted-bg: rgba(255, 255, 255, 0.07);
+    --og-wv-accent-bg: rgba(255, 255, 255, 0.12);
+    --og-wv-pill-bg: rgba(255, 255, 255, 0.16);
+    --og-wv-border: rgba(255, 255, 255, 0.18);
+    --og-wv-border-hover: rgba(255, 255, 255, 0.28);
+    --og-wv-hairline: rgba(255, 255, 255, 0.11);
+    --og-wv-specular: rgba(255, 255, 255, 0.24);
+    --og-wv-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
+    --og-wv-fg: #f4f6fb;
+    --og-wv-muted-fg: rgba(235, 240, 252, 0.68);
+  }
+}
+
+html.dark,
+:root.dark,
+:root[data-theme="dark"],
+:root[data-color-scheme="dark"],
+:root[data-orca-glass-dark="1"]:not(.light) {
+  --og-card-alpha: 0.12;
+  --og-wv-glass-card: rgba(255, 255, 255, var(--og-card-alpha, 0.12));
+  --og-wv-card-bg: var(--og-wv-glass-card);
+  --og-wv-card-hover: rgba(255, 255, 255, 0.17);
+  --og-wv-surface-bg: rgba(12, 14, 20, var(--og-sidebar-alpha, 0.16));
+  --og-wv-muted-bg: rgba(255, 255, 255, 0.07);
+  --og-wv-accent-bg: rgba(255, 255, 255, 0.12);
+  --og-wv-pill-bg: rgba(255, 255, 255, 0.16);
+  --og-wv-border: rgba(255, 255, 255, 0.18);
+  --og-wv-border-hover: rgba(255, 255, 255, 0.28);
+  --og-wv-hairline: rgba(255, 255, 255, 0.11);
+  --og-wv-specular: rgba(255, 255, 255, 0.24);
+  --og-wv-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.18);
+  --og-wv-fg: #f4f6fb;
+  --og-wv-muted-fg: rgba(235, 240, 252, 0.68);
+}
+
+/* Generic Orca plugin token bridge */
+:root,
+html.light,
+html.dark,
+:root.dark,
+:root[data-orca-glass-dark="1"]:not(.light) {
+  --background: transparent !important;
+  --foreground: var(--og-wv-fg) !important;
+  --card: var(--og-wv-glass-card) !important;
+  --card-foreground: var(--og-wv-fg) !important;
+  --muted: var(--og-wv-muted-bg) !important;
+  --muted-foreground: var(--og-wv-muted-fg) !important;
+  --accent: var(--og-wv-accent-bg) !important;
+  --accent-foreground: var(--og-wv-fg) !important;
+  --border: var(--og-wv-hairline) !important;
+
+  --orca-background: transparent !important;
+  --orca-foreground: var(--og-wv-fg) !important;
+  --orca-card: var(--og-wv-glass-card) !important;
+  --orca-card-foreground: var(--og-wv-fg) !important;
+  --orca-muted: var(--og-wv-muted-bg) !important;
+  --orca-muted-foreground: var(--og-wv-muted-fg) !important;
+  --orca-accent: var(--og-wv-accent-bg) !important;
+  --orca-accent-foreground: var(--og-wv-fg) !important;
+  --orca-border: var(--og-wv-hairline) !important;
+}
+
+/* Transparent root & shell */
+html,
+body,
+#root,
+#app,
+.fm,
+.bg-background {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Fleet Monitor sticky header: no opaque horizontal band */
+.fm-top {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Fleet Monitor exact container selectors (no wildcard class substring matching) */
+.fm-card,
+.fm-section,
+.fm-procs-card,
+.fm-skel-card,
+.fm-command,
+.fm-tip {
+  background-color: var(--og-wv-glass-card) !important;
+  border: 1px solid var(--og-wv-border) !important;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 var(--og-wv-specular), var(--og-wv-shadow);
+  backdrop-filter: blur(16px) saturate(175%);
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+}
+
+.fm-command,
+.fm-tip {
+  border-radius: 8px;
+}
+
+.fm-card {
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.fm-card:hover {
+  background-color: var(--og-wv-card-hover) !important;
+  border-color: var(--og-wv-border-hover) !important;
+}
+
+.fm-card[data-dragging] {
+  box-shadow: inset 0 1px 0 var(--og-wv-specular), 0 14px 32px rgba(0, 0, 0, 0.24) !important;
+}
+
+.fm-card--offline,
+.fm-card--waiting {
+  background-color: var(--og-wv-muted-bg) !important;
+  box-shadow: none;
+}
+
+/* Strictly protect inner card children from ever getting secondary boxes */
+.fm-card-head,
+.fm-card-title,
+.fm-card-status,
+.fm-card-ago,
+.fm-card-note {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Subtle translucent segmented controls, pills, tags & inputs */
+.fm-seg {
+  background-color: var(--og-wv-muted-bg) !important;
+  border: 1px solid var(--og-wv-hairline);
+  border-radius: 10px;
+}
+
+.fm-seg-btn[aria-selected="true"] {
+  background-color: var(--og-wv-pill-bg) !important;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 var(--og-wv-specular), 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+}
+
+.fm-badge,
+.fm-pill,
+.fm-tag:not(.fm-tag--warn) {
+  background-color: var(--og-wv-muted-bg) !important;
+  border-color: var(--og-wv-hairline) !important;
+}
+
+.fm-tag--warn {
+  background-color: color-mix(in srgb, var(--fm-health-critical) 12%, transparent) !important;
+}
+
+.fm-search-input,
+.fm-sort-select,
+.fm-copy,
+.fm-btn {
+  background-color: var(--og-wv-muted-bg) !important;
+  border-color: var(--og-wv-hairline) !important;
+}
+
+.fm-sort-select:hover,
+.fm-copy:hover,
+.fm-btn:hover {
+  background-color: var(--og-wv-accent-bg) !important;
+}
+
+.fm-hint,
+.fm-notice,
+.fm-install,
+.fm-suggest,
+.fm-empty .fm-path,
+.fm-proc.is-open {
+  border: 1px solid var(--og-wv-hairline);
+}
+
+/* Generic non-Fleet-Monitor HTML plugin panels */
+.card,
+.panel,
+.surface,
+.bg-card,
+[data-card] {
+  background-color: var(--og-wv-glass-card) !important;
+  border-color: var(--og-wv-border) !important;
+  box-shadow: inset 0 1px 0 var(--og-wv-specular), var(--og-wv-shadow);
+  backdrop-filter: blur(16px) saturate(175%);
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+}
+
+header:not(.fm-top):not(.fm-card-head),
+nav,
+.toolbar,
+.bg-muted,
+.bg-secondary {
+  background-color: var(--og-wv-surface-bg) !important;
+  border-color: var(--og-wv-hairline) !important;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(128, 128, 128, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(128, 128, 128, 0.44);
+}
