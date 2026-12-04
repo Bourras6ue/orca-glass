@@ -4,15 +4,21 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureResignedApp } from './ensure-resigned.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BASE_DIR = __dirname;
-const ORCA_BIN = '/Applications/Orca.app/Contents/MacOS/Orca';
-const CONFIG_PATH = path.join(BASE_DIR, 'config.json');
 const INJECT_PATH = path.join(BASE_DIR, 'inject.cjs');
+const IS_WIN32 = process.platform === 'win32';
+const IS_DARWIN = process.platform === 'darwin';
 
 const VALID_BACKDROPS = new Set([
+  // Windows 11 DWM backgroundMaterial values
+  'acrylic',
+  'mica',
+  'tabbed',
+  'auto',
+  'none',
+  // macOS Liquid Glass & NSVisualEffectView values
   'liquid-glass-regular',
   'liquid-glass-clear',
   'hud',
@@ -30,11 +36,68 @@ const VALID_BACKDROPS = new Set([
   'sheet',
   'tooltip',
   'selection',
+  // Common disable aliases
   'off',
   'null',
 ]);
 
+function resolveOrcaBin() {
+  if (process.env.ORCA_GLASS_ORCA_BIN && fs.existsSync(process.env.ORCA_GLASS_ORCA_BIN)) {
+    return process.env.ORCA_GLASS_ORCA_BIN;
+  }
+
+  if (IS_WIN32) {
+    const localAppData = process.env.LOCALAPPDATA || '';
+    const programFiles = process.env.PROGRAMFILES || 'C:\\Program Files';
+    const programFilesX86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
+    const candidates = [
+      localAppData && path.join(localAppData, 'Programs', 'orca', 'Orca.exe'),
+      localAppData && path.join(localAppData, 'Programs', 'Orca', 'Orca.exe'),
+      path.join(programFiles, 'Orca', 'Orca.exe'),
+      path.join(programFilesX86, 'Orca', 'Orca.exe'),
+    ].filter(Boolean);
+
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    throw new Error(
+      `Orca.exe not found in default locations (${candidates.join(', ')}). ` +
+        'Set ORCA_GLASS_ORCA_BIN to the full path of Orca.exe.'
+    );
+  }
+
+  if (IS_DARWIN) {
+    return '/Applications/Orca.app/Contents/MacOS/Orca';
+  }
+
+  throw new Error(`Unsupported platform: ${process.platform}`);
+}
+
 function printHelp() {
+  if (IS_WIN32) {
+    console.log(`orca-glass — Windows 11 Native DWM Acrylic/Mica & Liquid Glass UI launcher for Orca
+
+Usage:
+  orca-glass [options] [-- <orca-args...>]
+
+Options:
+  --backdrop <mode>                 Override Windows 11 backdrop material:
+                                      acrylic (default, live blurred desktop behind window)
+                                      mica    (subtle wallpaper-tinted translucent glass)
+                                      tabbed  (Mica Alt stronger wallpaper-tinted glass)
+                                      auto | none | off | null
+  --vibrancy <material>             Alias for --backdrop
+  --preset <liquid-glass|frosted>   Override CSS glass preset for this session
+  --user-data-dir <dir>             Launch isolated instance with a custom user-data-dir
+  --activate-if-running             If Orca is already running, focus/restore it instead of erroring
+  --wait                            Keep launcher attached until Orca exits
+  -h, --help                        Show this help
+`);
+    return;
+  }
+
   console.log(`orca-glass — macOS Native Liquid Glass & Vibrancy launcher for Orca
 
 Usage:
@@ -50,9 +113,7 @@ Options:
   --vibrancy <material>             Alias for --backdrop
   --preset <liquid-glass|frosted>   Override CSS glass preset for this session
   --user-data-dir <dir>             Launch isolated instance with a custom user-data-dir
-  --in-process                      Force in-process NSGlassEffectView via Orca-Resigned.app
-  --no-resign                       Force launching /Applications/Orca.app with companion fallback
-  --rebuild-clone                   Force re-cloning and re-signing Orca-Resigned.app
+  --activate-if-running             If Orca is already running, focus it instead of erroring
   --wait                            Keep launcher attached until Orca exits
   -h, --help                        Show this help
 `);
@@ -63,9 +124,7 @@ function parseArgs(argv) {
     backdrop: undefined,
     preset: undefined,
     userDataDir: undefined,
-    inProcess: false,
-    noResign: false,
-    rebuildClone: false,
+    activateIfRunning: false,
     wait: false,
     help: false,
     passthrough: [],
@@ -81,12 +140,8 @@ function parseArgs(argv) {
       opts.help = true;
     } else if (arg === '--wait') {
       opts.wait = true;
-    } else if (arg === '--in-process') {
-      opts.inProcess = true;
-    } else if (arg === '--no-resign') {
-      opts.noResign = true;
-    } else if (arg === '--rebuild-clone') {
-      opts.rebuildClone = true;
+    } else if (arg === '--activate-if-running') {
+      opts.activateIfRunning = true;
     } else if (arg === '--backdrop' && i + 1 < argv.length) {
       opts.backdrop = argv[++i];
     } else if (arg.startsWith('--backdrop=')) {
@@ -110,32 +165,88 @@ function parseArgs(argv) {
   return opts;
 }
 
-function normalizeBackdrop(val) {
-  if (val === undefined) return undefined;
-  if (val === null || val === 'null' || val === 'off' || val === '') return null;
-  return String(val).trim();
-}
-
-function readLauncherConfig() {
-  let cfg = {};
-  try {
-    cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-  } catch {
-    cfg = {};
-  }
-  if (cfg && cfg.backdrop === undefined && cfg.vibrancy !== undefined) {
-    cfg.backdrop = cfg.vibrancy;
-  }
-  return cfg && typeof cfg === 'object' ? cfg : {};
-}
-
 function isRealOrcaRunning() {
+  if (IS_WIN32) {
+    try {
+      const psScript = [
+        "$defaultProfile = Join-Path $env:APPDATA 'Orca'",
+        "$procs = Get-CimInstance Win32_Process -Filter \"Name='Orca.exe'\" -ErrorAction SilentlyContinue",
+        'foreach ($p in $procs) {',
+        '  $cmd = [string]$p.CommandLine',
+        '  if ($cmd -match "(?:^|\\s)--type=") { continue }',
+        '  if ($cmd -match "--user-data-dir=(?:`"([^`"]+)`"|(\\S+))") {',
+        '    $udd = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }',
+        '    if ($udd -and ($udd.TrimEnd("\\/") -ine $defaultProfile.TrimEnd("\\/"))) { continue }',
+        '  }',
+        '  Write-Output $p.ProcessId',
+        '  exit 0',
+        '}',
+        'exit 1',
+      ].join('; ');
+      const out = execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', psScript],
+        { encoding: 'utf8', windowsHide: true, timeout: 8000 }
+      );
+      return Boolean(out && out.trim().length > 0);
+    } catch (err) {
+      if (err && typeof err.status === 'number' && err.status === 1) {
+        return false;
+      }
+      // Fallback to tasklist if CIM/PowerShell is unavailable
+      try {
+        const out = execFileSync(
+          'tasklist.exe',
+          ['/FI', 'IMAGENAME eq Orca.exe', '/FO', 'CSV', '/NH'],
+          { encoding: 'utf8', windowsHide: true, timeout: 5000 }
+        );
+        return /"Orca\.exe"/i.test(out);
+      } catch {
+        return false;
+      }
+    }
+  }
+
   try {
     execFileSync('pgrep', ['-x', 'Orca'], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
   }
+}
+
+function focusRunningOrca(orcaBin) {
+  if (IS_WIN32) {
+    // Invoking Orca.exe again hits Electron's single-instance lock,
+    // which signals the live main process to restore/focus its window (even from system tray).
+    const child = spawn(orcaBin, [], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    child.unref();
+    return;
+  }
+  if (IS_DARWIN) {
+    execFileSync('open', ['-a', '/Applications/Orca.app'], { stdio: 'ignore' });
+  }
+}
+
+function killSpawnedTree(child) {
+  if (!child || !child.pid) return;
+  if (IS_WIN32) {
+    try {
+      execFileSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 5000,
+      });
+      return;
+    } catch {}
+  }
+  try {
+    child.kill('SIGTERM');
+  } catch {}
 }
 
 function getFreePort() {
@@ -151,7 +262,7 @@ function getFreePort() {
   });
 }
 
-async function waitForInspectorUrl(port, childExitedRef, timeoutMs = 12000) {
+async function waitForInspectorUrl(port, childExitedRef, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (childExitedRef.exited) {
@@ -293,11 +404,25 @@ async function main() {
     process.exit(1);
   }
 
+  const orcaBin = resolveOrcaBin();
+
   if (!opts.userDataDir && isRealOrcaRunning()) {
-    console.error(
-      'Orca 已在运行中，请先完全退出 Orca（Cmd+Q）再运行 orca-glass，否则单实例锁会跳过注入。\n' +
-        'Orca is already running. Please quit Orca first (Cmd+Q) before launching orca-glass so single-instance lock does not skip injection.'
-    );
+    if (opts.activateIfRunning) {
+      focusRunningOrca(orcaBin);
+      console.log('orca-glass: Orca is already running; brought existing window to front.');
+      process.exit(0);
+    }
+    if (IS_WIN32) {
+      console.error(
+        'Orca 已在运行中，请先从右下角系统托盘彻底退出 Orca 再运行 orca-glass，否则单实例锁会跳过注入。\n' +
+          'Orca is already running. Please quit Orca completely (including from the Windows system tray) before launching orca-glass so single-instance lock does not skip injection.'
+      );
+    } else {
+      console.error(
+        'Orca 已在运行中，请先完全退出 Orca（Cmd+Q）再运行 orca-glass，否则单实例锁会跳过注入。\n' +
+          'Orca is already running. Please quit Orca first (Cmd+Q) before launching orca-glass so single-instance lock does not skip injection.'
+      );
+    }
     process.exit(1);
   }
 
@@ -305,35 +430,6 @@ async function main() {
   if (opts.preset !== undefined) overrides.preset = opts.preset;
   if (opts.backdrop !== undefined) {
     overrides.backdrop = opts.backdrop === 'off' || opts.backdrop === 'null' ? null : opts.backdrop;
-  }
-  if (opts.inProcess) {
-    overrides.inProcessGlass = true;
-  } else if (opts.noResign) {
-    overrides.inProcessGlass = false;
-  }
-
-  const fileCfg = readLauncherConfig();
-  const effectiveEnabled = fileCfg.enabled !== false;
-  const effectiveInProcessGlass =
-    overrides.inProcessGlass !== undefined ? Boolean(overrides.inProcessGlass) : fileCfg.inProcessGlass !== false;
-  let effectiveBackdrop;
-  if (overrides.backdrop !== undefined) {
-    effectiveBackdrop = overrides.backdrop;
-  } else {
-    const normalizedBackdrop = normalizeBackdrop(fileCfg.backdrop);
-    effectiveBackdrop = normalizedBackdrop === undefined ? 'liquid-glass-regular' : normalizedBackdrop;
-  }
-
-  const shouldUseResigned =
-    effectiveEnabled &&
-    effectiveInProcessGlass &&
-    (effectiveBackdrop === 'liquid-glass-regular' || effectiveBackdrop === 'liquid-glass-clear') &&
-    !opts.noResign;
-
-  let orcaBin = ORCA_BIN;
-  if (shouldUseResigned) {
-    const { targetApp } = await ensureResignedApp({ force: opts.rebuildClone });
-    orcaBin = path.join(targetApp, 'Contents', 'MacOS', 'Orca');
   }
 
   const port = await getFreePort();
@@ -346,6 +442,7 @@ async function main() {
   const child = spawn(orcaBin, spawnArgs, {
     detached: !opts.wait,
     stdio: opts.wait ? 'inherit' : 'ignore',
+    windowsHide: false,
   });
 
   const childExited = { exited: false, code: null, signal: null };
@@ -362,12 +459,10 @@ async function main() {
     if (!closed) {
       console.error(`Warning: inspector port 127.0.0.1:${port} did not close within 3s.`);
     }
-    console.log(`orca-glass active (pid=${child.pid}, inspectorClosed=${closed})`);
+    console.log(`orca-glass active (pid=${child.pid}, platform=${process.platform}, inspectorClosed=${closed})`);
   } catch (err) {
     console.error(`orca-glass launch failed: ${err && err.message ? err.message : String(err)}`);
-    try {
-      child.kill('SIGTERM');
-    } catch {}
+    killSpawnedTree(child);
     process.exit(1);
   }
 

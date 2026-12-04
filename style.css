@@ -272,8 +272,8 @@ body,
   background-color: transparent !important;
 }
 
-:root[data-orca-backdrop^="liquid-glass"]:not([data-orca-fullscreen="1"]) #root,
-:root[data-orca-backdrop^="liquid-glass"]:not([data-orca-fullscreen="1"]) .app-layout {
+:root:not([data-orca-platform="win32"])[data-orca-backdrop^="liquid-glass"]:not([data-orca-fullscreen="1"]) #root,
+:root:not([data-orca-platform="win32"])[data-orca-backdrop^="liquid-glass"]:not([data-orca-fullscreen="1"]) .app-layout {
   border-radius: var(--og-corner-radius, 12px);
   overflow: hidden;
 }
@@ -546,6 +546,28 @@ body,
 
 :root[data-orca-glass="frosted"] [data-tab-group-strip-id] [data-tab-id] .bg-tab-active-indicator {
   opacity: 0.65 !important;
+}
+
+
+/* Windows 11 custom titlebar window controls over native DWM glass */
+:root[data-orca-platform="win32"] .window-controls {
+  background: transparent !important;
+}
+
+:root[data-orca-platform="win32"] .window-controls-btn {
+  color: var(--foreground) !important;
+  background-color: transparent !important;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+:root[data-orca-platform="win32"] .window-controls-btn:hover {
+  background-color: var(--og-pill-hover) !important;
+  color: var(--foreground) !important;
+}
+
+:root[data-orca-platform="win32"] .window-controls-close:hover {
+  background-color: #c42b1c !important;
+  color: #ffffff !important;
 }
 
 /* ==========================================================================

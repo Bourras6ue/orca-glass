@@ -12,42 +12,45 @@ const inspector = process.getBuiltinModule('inspector');
 const childProcess = process.getBuiltinModule('child_process');
 const workerThreads = process.getBuiltinModule('worker_threads');
 
+const IS_DARWIN = process.platform === 'darwin';
+const IS_WIN32 = process.platform === 'win32';
+
 const BASE_DIR = __dirname;
 const CONFIG_PATH = path.join(BASE_DIR, 'config.json');
 const STYLE_PATH = path.join(BASE_DIR, 'style.css');
 const WEBVIEW_STYLE_PATH = path.join(BASE_DIR, 'webview.css');
 const LOG_PATH = path.join(BASE_DIR, 'last-run.log');
 const BACKDROP_BIN = path.join(BASE_DIR, 'orca-glass-backdrop');
-const NATIVE_GLASS_ADDON_PATH = path.join(BASE_DIR, 'native', 'orca_native_glass.node');
-const ORCA_ASAR_PKG = path.join(
-  process.resourcesPath || '/Applications/Orca.app/Contents/Resources',
-  'app.asar',
-  'package.json'
-);
+const ORCA_ASAR_PKG = process.resourcesPath
+  ? path.join(process.resourcesPath, 'app.asar', 'package.json')
+  : IS_DARWIN
+    ? '/Applications/Orca.app/Contents/Resources/app.asar/package.json'
+    : path.join(path.dirname(process.execPath), 'resources', 'app.asar', 'package.json');
+
+const WIN32_MATERIALS = new Set(['acrylic', 'mica', 'tabbed', 'auto', 'none']);
 
 const DEFAULT_CONFIG = {
   enabled: true,
-  inProcessGlass: true,
-  backdrop: 'liquid-glass-regular',
+  backdrop: IS_WIN32 ? 'acrylic' : 'liquid-glass-regular',
   preset: 'liquid-glass',
   visualEffectState: 'active',
   cornerRadius: 12,
   tintColorLight: null,
   tintColorDark: null,
-  surfaceAlphaLight: 0.14,
-  surfaceAlphaDark: 0.22,
-  sidebarAlphaLight: 0.08,
-  sidebarAlphaDark: 0.16,
-  chatAlphaLight: 0.14,
-  chatAlphaDark: 0.22,
-  composerAlphaLight: 0.44,
-  composerAlphaDark: 0.14,
-  cardAlphaLight: 0.40,
+  surfaceAlphaLight: IS_WIN32 ? 0.16 : 0.14,
+  surfaceAlphaDark: IS_WIN32 ? 0.24 : 0.22,
+  sidebarAlphaLight: IS_WIN32 ? 0.14 : 0.08,
+  sidebarAlphaDark: IS_WIN32 ? 0.22 : 0.16,
+  chatAlphaLight: IS_WIN32 ? 0.16 : 0.14,
+  chatAlphaDark: IS_WIN32 ? 0.24 : 0.22,
+  composerAlphaLight: IS_WIN32 ? 0.24 : 0.44,
+  composerAlphaDark: IS_WIN32 ? 0.16 : 0.14,
+  cardAlphaLight: IS_WIN32 ? 0.24 : 0.40,
   cardAlphaDark: 0.12,
-  titlebarAlphaLight: 0.10,
-  titlebarAlphaDark: 0.18,
-  statusBarAlphaLight: 0.10,
-  statusBarAlphaDark: 0.18,
+  titlebarAlphaLight: IS_WIN32 ? 0.16 : 0.10,
+  titlebarAlphaDark: IS_WIN32 ? 0.24 : 0.18,
+  statusBarAlphaLight: IS_WIN32 ? 0.14 : 0.10,
+  statusBarAlphaDark: IS_WIN32 ? 0.14 : 0.18,
   forceAllWindows: true,
   transparentPluginWebviews: true,
   transparentEditor: true,
@@ -59,7 +62,11 @@ function ts() {
 
 function initLog() {
   try {
-    fs.writeFileSync(LOG_PATH, `[${ts()}] orca-glass v2 inject.cjs started (pid=${process.pid}, base=${BASE_DIR})\n`, 'utf8');
+    fs.writeFileSync(
+      LOG_PATH,
+      `[${ts()}] orca-glass v2 inject.cjs started (pid=${process.pid}, platform=${process.platform}, base=${BASE_DIR})\n`,
+      'utf8'
+    );
   } catch {}
 }
 
@@ -165,11 +172,28 @@ function clampNonNeg(val, fallback) {
 function normalizeBackdrop(val) {
   if (val === undefined) return undefined;
   if (val === null || val === 'null' || val === 'off' || val === '') return null;
-  return String(val).trim();
+  const str = String(val).trim();
+  if (!str || str === 'null' || str === 'off') return null;
+  return str;
+}
+
+let lastMappedWin32Backdrop = null;
+function resolveWin32Material(backdrop) {
+  if (!backdrop || backdrop === 'none' || backdrop === 'off' || backdrop === 'null') {
+    return 'none';
+  }
+  if (WIN32_MATERIALS.has(backdrop)) {
+    return backdrop;
+  }
+  if (lastMappedWin32Backdrop !== backdrop) {
+    lastMappedWin32Backdrop = backdrop;
+    log(`win32: mapped non-Windows backdrop ${JSON.stringify(backdrop)} -> "acrylic"`);
+  }
+  return 'acrylic';
 }
 
 function isLiquidGlassBackdrop(backdrop) {
-  return backdrop === 'liquid-glass-regular' || backdrop === 'liquid-glass-clear';
+  return IS_DARWIN && (backdrop === 'liquid-glass-regular' || backdrop === 'liquid-glass-clear');
 }
 
 function getLiquidGlassStyle(backdrop) {
@@ -177,7 +201,16 @@ function getLiquidGlassStyle(backdrop) {
 }
 
 function isVibrancyBackdrop(backdrop) {
-  return Boolean(backdrop) && !isLiquidGlassBackdrop(backdrop);
+  return IS_DARWIN && Boolean(backdrop) && !isLiquidGlassBackdrop(backdrop);
+}
+
+function getEffectiveBackdropLabel(cfg) {
+  if (!cfg.enabled) return 'off';
+  if (IS_WIN32) {
+    const mat = resolveWin32Material(cfg.backdrop);
+    return mat === 'none' ? 'off' : mat;
+  }
+  return cfg.backdrop || 'off';
 }
 
 function normalizeTint(val) {
@@ -190,7 +223,7 @@ function normalizeTint(val) {
 function loadConfig() {
   let fileCfg = {};
   try {
-    const raw = fs.readFileSync(CONFIG_PATH, 'utf8');
+    const raw = fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, '');
     fileCfg = JSON.parse(raw);
   } catch (err) {
     log(`config.json read fallback (${err && err.message ? err.message : String(err)})`);
@@ -236,7 +269,6 @@ function loadConfig() {
   merged.forceAllWindows = merged.forceAllWindows !== false;
   merged.transparentPluginWebviews = merged.transparentPluginWebviews !== false;
   merged.transparentEditor = merged.transparentEditor !== false;
-  merged.inProcessGlass = merged.inProcessGlass !== false;
   return merged;
 }
 
@@ -317,7 +349,8 @@ let currentMainCss = buildMainCss(currentCfg);
 let currentWebviewCss = buildWebviewCss(currentCfg);
 
 log(
-  `config loaded: enabled=${currentCfg.enabled} inProcess=${currentCfg.inProcessGlass} backdrop=${JSON.stringify(currentCfg.backdrop)} ` +
+  `config loaded: enabled=${currentCfg.enabled} backdrop=${JSON.stringify(currentCfg.backdrop)} ` +
+    `effectiveBackdrop=${JSON.stringify(getEffectiveBackdropLabel(currentCfg))} ` +
     `preset=${currentCfg.preset} state=${currentCfg.visualEffectState} cornerRadius=${currentCfg.cornerRadius} forceAll=${currentCfg.forceAllWindows}`
 );
 
@@ -331,7 +364,9 @@ const OrigBrowserWindow = electron.BrowserWindow;
 const { app, nativeTheme } = electron;
 
 const managedWindows = new Set();
+const wrappedWindowSet = new WeakSet();
 const rawSetVibrancyMap = new WeakMap();
+const rawSetBgMaterialMap = new WeakMap();
 const rawSetBgColorMap = new WeakMap();
 const windowForceModeMap = new WeakMap();
 const windowCgIdMap = new WeakMap();
@@ -341,8 +376,6 @@ const windowVisibleSyncedOnceSet = new WeakSet();
 const windowLastLoggedVisibleMap = new WeakMap();
 const windowRestoreSettleTimers = new WeakMap();
 const windowCgRetryTimers = new WeakMap();
-const windowInProcessAttachedSet = new WeakSet();
-const windowInProcessLastStateMap = new WeakMap();
 const hookedMainWebContents = new WeakSet();
 const mainWebContents = new Set();
 const mainCssKeys = new Map();
@@ -359,117 +392,27 @@ let backdropProc = null;
 let backdropStartTime = 0;
 let backdropConsecutiveFailures = 0;
 let backdropRestartTimer = null;
-let nativeGlassAddon = null;
-let nativeGlassLoadAttempted = false;
-let nativeGlassLoadError = null;
 
 function isLiquidGlassActive(cfg = currentCfg) {
-  return Boolean(cfg.enabled && isLiquidGlassBackdrop(cfg.backdrop));
+  return Boolean(IS_DARWIN && cfg.enabled && isLiquidGlassBackdrop(cfg.backdrop));
 }
 
 function isVibrancyActive(cfg = currentCfg) {
-  return Boolean(cfg.enabled && isVibrancyBackdrop(cfg.backdrop));
+  return Boolean(IS_DARWIN && cfg.enabled && isVibrancyBackdrop(cfg.backdrop));
 }
 
-function loadNativeGlassAddon() {
-  if (nativeGlassLoadAttempted) {
-    return nativeGlassAddon;
-  }
-  nativeGlassLoadAttempted = true;
-  try {
-    const mod = require(NATIVE_GLASS_ADDON_PATH);
-    if (
-      !mod ||
-      typeof mod.attachGlass !== 'function' ||
-      typeof mod.updateGlass !== 'function' ||
-      typeof mod.detachGlass !== 'function'
-    ) {
-      throw new Error('Missing attachGlass/updateGlass/detachGlass exports');
-    }
-    nativeGlassAddon = mod;
-    log(`loaded in-process native glass addon (${NATIVE_GLASS_ADDON_PATH})`);
-    return nativeGlassAddon;
-  } catch (err) {
-    nativeGlassAddon = null;
-    nativeGlassLoadError = err && err.message ? err.message : String(err);
-    log(
-      `in-process native glass addon unavailable (${NATIVE_GLASS_ADDON_PATH}): ` +
-        `${nativeGlassLoadError}; falling back to Swift orca-glass-backdrop`
-    );
-    return null;
-  }
+function isWin32MaterialActive(cfg = currentCfg) {
+  return Boolean(IS_WIN32 && cfg.enabled && resolveWin32Material(cfg.backdrop) !== 'none');
 }
 
-function useInProcessGlass(cfg = currentCfg) {
-  return Boolean(isLiquidGlassActive(cfg) && cfg.inProcessGlass && loadNativeGlassAddon());
+function isAnyBackdropActive(cfg = currentCfg) {
+  return IS_WIN32 ? isWin32MaterialActive(cfg) : Boolean(cfg.enabled && cfg.backdrop);
 }
 
-function getInProcessGlassParams(win, cfg = currentCfg) {
-  const isFullscreen = Boolean(
-    (typeof win.isFullScreen === 'function' && win.isFullScreen()) ||
-      (typeof win.isSimpleFullScreen === 'function' && win.isSimpleFullScreen())
-  );
-  const isDark = Boolean(nativeTheme && nativeTheme.shouldUseDarkColors);
-  return {
-    style: getLiquidGlassStyle(cfg.backdrop),
-    cornerRadius: isFullscreen ? 0 : cfg.cornerRadius,
-    tint: isDark ? cfg.tintColorDark : cfg.tintColorLight,
-    appearance: 'system',
-  };
-}
-
-function applyInProcessGlass(win, reason = 'attach') {
-  if (!win || win.isDestroyed() || !useInProcessGlass() || !windowForceModeMap.get(win)) {
-    return false;
-  }
-  const addon = loadNativeGlassAddon();
-  if (!addon) return false;
-  try {
-    const handle = win.getNativeWindowHandle();
-    const params = getInProcessGlassParams(win);
-    const wasAttached = windowInProcessAttachedSet.has(win);
-    const res = wasAttached ? addon.updateGlass(handle, params) : addon.attachGlass(handle, params);
-    windowInProcessAttachedSet.add(win);
-    const stateKey = JSON.stringify(params);
-    if (!wasAttached || windowInProcessLastStateMap.get(win) !== stateKey) {
-      windowInProcessLastStateMap.set(win, stateKey);
-      log(
-        `in-process native glass ${wasAttached ? 'updated' : 'attached'} (${reason}): ` +
-          `winId=${win.id} windowNumber=${res?.windowNumber ?? 0} style=${params.style} ` +
-          `cornerRadius=${params.cornerRadius} appearance=${params.appearance} tint=${JSON.stringify(params.tint)}`
-      );
-    }
-    return true;
-  } catch (err) {
-    log(`applyInProcessGlass error (${reason}, winId=${win.id}): ${err && err.message ? err.message : String(err)}`);
-    return false;
-  }
-}
-
-function detachInProcessGlass(win, reason = 'detach') {
-  if (!win || win.isDestroyed() || !windowInProcessAttachedSet.has(win)) {
-    return false;
-  }
-  const addon = nativeGlassAddon;
-  if (!addon) {
-    windowInProcessAttachedSet.delete(win);
-    windowInProcessLastStateMap.delete(win);
-    return false;
-  }
-  try {
-    const res = addon.detachGlass(win.getNativeWindowHandle());
-    windowInProcessAttachedSet.delete(win);
-    windowInProcessLastStateMap.delete(win);
-    log(`in-process native glass detached (${reason}): winId=${win.id} removed=${Boolean(res?.removed)}`);
-    return true;
-  } catch (err) {
-    log(`detachInProcessGlass error (${reason}, winId=${win.id}): ${err && err.message ? err.message : String(err)}`);
-    return false;
-  }
-}
+// --- macOS Companion NSGlassEffectView Helpers (no-op on win32) ---
 
 function ensureBackdropHelper() {
-  if (isAppQuitting || !isLiquidGlassActive() || useInProcessGlass()) return null;
+  if (!IS_DARWIN || isAppQuitting || !isLiquidGlassActive()) return null;
   if (backdropProc && !backdropProc.killed && backdropProc.exitCode === null && backdropProc.signalCode === null) {
     return backdropProc;
   }
@@ -542,6 +485,7 @@ function ensureBackdropHelper() {
 }
 
 function sendToBackdrop(payload) {
+  if (!IS_DARWIN) return false;
   const proc = ensureBackdropHelper();
   if (!proc || !proc.stdin || proc.stdin.destroyed || !proc.stdin.writable) {
     return false;
@@ -556,6 +500,7 @@ function sendToBackdrop(payload) {
 }
 
 function stopBackdropHelper(reason) {
+  if (!IS_DARWIN) return;
   if (backdropRestartTimer) {
     clearTimeout(backdropRestartTimer);
     backdropRestartTimer = null;
@@ -578,7 +523,7 @@ function stopBackdropHelper(reason) {
 }
 
 function getCgWindowId(win) {
-  if (!win || win.isDestroyed()) return 0;
+  if (!IS_DARWIN || !win || win.isDestroyed()) return 0;
   const cached = windowCgIdMap.get(win);
   if (cached && cached > 0) return cached;
   if (typeof win.getMediaSourceId !== 'function') return 0;
@@ -604,7 +549,7 @@ function clearCgRetryTimer(win) {
 }
 
 function scheduleCgRetry(win) {
-  if (!win || win.isDestroyed() || windowCgRetryTimers.has(win)) return;
+  if (!IS_DARWIN || !win || win.isDestroyed() || windowCgRetryTimers.has(win)) return;
   let attempts = 0;
   const tick = () => {
     windowCgRetryTimers.delete(win);
@@ -636,7 +581,7 @@ function clearRestoreSettleTimers(win) {
 }
 
 function scheduleRestoreSettle(win, reason, { clearStaleHiddenOnSettle = false } = {}) {
-  if (!win || win.isDestroyed()) return;
+  if (!IS_DARWIN || !win || win.isDestroyed()) return;
   clearRestoreSettleTimers(win);
   const timers = [120, 380].map((delayMs) => {
     const timer = setTimeout(() => {
@@ -661,7 +606,7 @@ function scheduleRestoreSettle(win, reason, { clearStaleHiddenOnSettle = false }
 }
 
 function syncWindowToBackdrop(win, reason = 'sync', explicitVisible) {
-  if (!win || win.isDestroyed() || !isLiquidGlassActive() || useInProcessGlass() || !windowForceModeMap.get(win)) return;
+  if (!IS_DARWIN || !win || win.isDestroyed() || !isLiquidGlassActive() || !windowForceModeMap.get(win)) return;
   if (explicitVisible === false && reason !== 'app-hide') {
     windowHiddenSet.add(win);
   }
@@ -722,7 +667,7 @@ function syncWindowToBackdrop(win, reason = 'sync', explicitVisible) {
 }
 
 function sendOrderToBackdrop(win) {
-  if (!win || win.isDestroyed() || !isLiquidGlassActive() || useInProcessGlass() || !windowForceModeMap.get(win)) return;
+  if (!IS_DARWIN || !win || win.isDestroyed() || !isLiquidGlassActive() || !windowForceModeMap.get(win)) return;
   if (isAppHidden || windowHiddenSet.has(win) || !win.isVisible() || win.isMinimized()) return;
   const cgWindowId = getCgWindowId(win);
   if (cgWindowId <= 0) return;
@@ -734,12 +679,14 @@ function sendOrderToBackdrop(win) {
 }
 
 function removeWindowFromBackdrop(winId) {
-  if (!backdropProc) return;
+  if (!IS_DARWIN || !backdropProc) return;
   sendToBackdrop({
     cmd: 'remove',
     id: String(winId),
   });
 }
+
+// --- Cross-Platform BrowserWindow Interception ---
 
 function shouldGlassWindow(opts, cfg) {
   if (!opts || typeof opts !== 'object') return cfg.forceAllWindows;
@@ -747,35 +694,53 @@ function shouldGlassWindow(opts, cfg) {
   if (wp && wp.offscreen === true) return false;
   if (opts.show === false && !(wp && wp.preload)) return false;
   if (cfg.forceAllWindows) return true;
-  return Boolean(opts.titleBarStyle === 'hiddenInset' || (wp && wp.webviewTag === true));
+  return Boolean(
+    opts.titleBarStyle === 'hiddenInset' ||
+      opts.titleBarStyle === 'hidden' ||
+      (wp && wp.webviewTag === true)
+  );
 }
 
 function patchBrowserWindowOptions(opts, cfg) {
-  if (!cfg.enabled || !cfg.backdrop || !shouldGlassWindow(opts, cfg)) {
+  if (!shouldGlassWindow(opts, cfg)) {
     return { opts, managed: false };
   }
+  if (!cfg.enabled) {
+    return { opts, managed: true };
+  }
+
   const nextOpts = Object.assign({}, opts);
   const hadTransparent = Boolean(nextOpts.transparent);
   const prevBg = nextOpts.backgroundColor;
 
-  if (isLiquidGlassBackdrop(cfg.backdrop)) {
-    const useInProc = Boolean(cfg.inProcessGlass && loadNativeGlassAddon());
-    nextOpts.backgroundColor = '#00000000';
-    if (useInProc) {
-      nextOpts.transparent = true;
-      nextOpts.hasShadow = true;
+  if (IS_WIN32) {
+    const material = resolveWin32Material(cfg.backdrop);
+    if (material !== 'none') {
+      nextOpts.backgroundColor = '#00000000';
+      if ('transparent' in nextOpts) delete nextOpts.transparent;
+      if ('vibrancy' in nextOpts) delete nextOpts.vibrancy;
+      if ('visualEffectState' in nextOpts) delete nextOpts.visualEffectState;
+      nextOpts.backgroundMaterial = material;
     } else {
+      return { opts, managed: true };
+    }
+  } else {
+    if (!cfg.backdrop) {
+      return { opts, managed: true };
+    }
+    if (isLiquidGlassBackdrop(cfg.backdrop)) {
+      nextOpts.backgroundColor = '#00000000';
       nextOpts.transparent = true;
       nextOpts.hasShadow = false;
+      if ('vibrancy' in nextOpts) delete nextOpts.vibrancy;
+      if ('visualEffectState' in nextOpts) delete nextOpts.visualEffectState;
+    } else {
+      nextOpts.backgroundColor = '#00000000';
+      if ('transparent' in nextOpts) delete nextOpts.transparent;
+      nextOpts.vibrancy = cfg.backdrop;
+      nextOpts.visualEffectState = cfg.visualEffectState || 'active';
+      nextOpts.hasShadow = true;
     }
-    if ('vibrancy' in nextOpts) delete nextOpts.vibrancy;
-    if ('visualEffectState' in nextOpts) delete nextOpts.visualEffectState;
-  } else {
-    nextOpts.backgroundColor = '#00000000';
-    if ('transparent' in nextOpts) delete nextOpts.transparent;
-    nextOpts.vibrancy = cfg.backdrop;
-    nextOpts.visualEffectState = cfg.visualEffectState || 'active';
-    nextOpts.hasShadow = true;
   }
 
   if (nextOpts.webPreferences && typeof nextOpts.webPreferences === 'object') {
@@ -790,10 +755,11 @@ function patchBrowserWindowOptions(opts, cfg) {
   }
 
   log(
-    `BrowserWindow intercepted: title=${JSON.stringify(nextOpts.title || '')} ` +
-      `backdrop=${JSON.stringify(cfg.backdrop)} prevBg=${JSON.stringify(prevBg)} ` +
+    `BrowserWindow intercepted (${process.platform}): title=${JSON.stringify(nextOpts.title || '')} ` +
+      `backdrop=${JSON.stringify(getEffectiveBackdropLabel(cfg))} prevBg=${JSON.stringify(prevBg)} ` +
       `hadTransparent=${hadTransparent} transparent=${Boolean(nextOpts.transparent)} ` +
-      `hasShadow=${Boolean(nextOpts.hasShadow)} vibrancy=${JSON.stringify(nextOpts.vibrancy || null)} ` +
+      `backgroundMaterial=${JSON.stringify(nextOpts.backgroundMaterial || null)} ` +
+      `vibrancy=${JSON.stringify(nextOpts.vibrancy || null)} ` +
       `state=${JSON.stringify(nextOpts.visualEffectState || null)}`
   );
   return { opts: nextOpts, managed: true };
@@ -801,59 +767,95 @@ function patchBrowserWindowOptions(opts, cfg) {
 
 const hookedBackdropWindowEvents = new WeakSet();
 
-function updateWindowFullscreenAttr(win, isFull) {
+function updateWindowDatasetAttr(win, key, val) {
   if (!win || win.isDestroyed() || !win.webContents || win.webContents.isDestroyed()) return;
-  const flag = isFull ? '1' : '0';
-  win.webContents.executeJavaScript(
-    `document.documentElement.dataset.orcaFullscreen = '${flag}';`,
-    true
-  ).catch(() => {});
+  win.webContents
+    .executeJavaScript(
+      `document.documentElement.dataset[${JSON.stringify(key)}] = ${JSON.stringify(String(val))};`,
+      true
+    )
+    .catch(() => {});
+}
+
+function updateWindowFullscreenAttr(win, isFull) {
+  updateWindowDatasetAttr(win, 'orcaFullscreen', isFull ? '1' : '0');
+}
+
+function reapplyWin32Backdrop(win, reason) {
+  if (!IS_WIN32 || !win || win.isDestroyed() || !windowForceModeMap.get(win)) return;
+  if (!isWin32MaterialActive()) return;
+  const rawSetBgColor = rawSetBgColorMap.get(win);
+  const rawSetBgMaterial = rawSetBgMaterialMap.get(win);
+  const material = resolveWin32Material(currentCfg.backdrop);
+  try {
+    if (rawSetBgColor) rawSetBgColor('#00000000');
+    if (rawSetBgMaterial) rawSetBgMaterial(material);
+    if (reason) {
+      log(`win32 re-asserted backgroundMaterial=${JSON.stringify(material)} (${reason}, winId=${win.id})`);
+    }
+  } catch (err) {
+    log(`win32 re-assert error (${reason}, winId=${win.id}): ${err && err.message ? err.message : String(err)}`);
+  }
+}
+
+function attachWin32WindowListeners(win) {
+  if (!IS_WIN32 || !win || win.isDestroyed() || hookedBackdropWindowEvents.has(win)) return;
+  hookedBackdropWindowEvents.add(win);
+
+  win.on('ready-to-show', () => reapplyWin32Backdrop(win, 'ready-to-show'));
+  win.on('show', () => reapplyWin32Backdrop(win, 'show'));
+  win.on('restore', () => {
+    reapplyWin32Backdrop(win, 'restore');
+    updateWindowDatasetAttr(win, 'orcaMaximized', win.isMaximized() ? '1' : '0');
+  });
+  win.on('maximize', () => {
+    updateWindowDatasetAttr(win, 'orcaMaximized', '1');
+    reapplyWin32Backdrop(win, 'maximize');
+  });
+  win.on('unmaximize', () => {
+    updateWindowDatasetAttr(win, 'orcaMaximized', '0');
+    reapplyWin32Backdrop(win, 'unmaximize');
+  });
+  win.on('enter-full-screen', () => {
+    updateWindowFullscreenAttr(win, true);
+  });
+  win.on('leave-full-screen', () => {
+    updateWindowFullscreenAttr(win, false);
+    reapplyWin32Backdrop(win, 'leave-full-screen');
+  });
 }
 
 function attachBackdropWindowListeners(win) {
-  if (!win || win.isDestroyed() || hookedBackdropWindowEvents.has(win)) return;
+  if (!IS_DARWIN || !win || win.isDestroyed() || hookedBackdropWindowEvents.has(win)) return;
   hookedBackdropWindowEvents.add(win);
 
   const winId = win.id;
   const syncBoundsChange = (reason) => {
-    if (useInProcessGlass()) return;
     if (!isAppHidden && win.isVisible() && !win.isMinimized()) {
       windowHiddenSet.delete(win);
     }
     syncWindowToBackdrop(win, reason);
   };
-  win.on('ready-to-show', () => {
-    if (useInProcessGlass()) {
-      if (windowInProcessAttachedSet.has(win)) {
-        applyInProcessGlass(win, 'ready-to-show');
-      }
-    } else {
-      syncWindowToBackdrop(win, 'ready-to-show');
-    }
-  });
+  win.on('ready-to-show', () => syncWindowToBackdrop(win, 'ready-to-show'));
   win.on('show', () => {
     windowHiddenSet.delete(win);
     isAppHidden = false;
-    if (useInProcessGlass()) return;
     syncWindowToBackdrop(win, 'show', true);
     scheduleRestoreSettle(win, 'show');
   });
   win.on('hide', () => {
     clearRestoreSettleTimers(win);
     windowHiddenSet.add(win);
-    if (useInProcessGlass()) return;
     syncWindowToBackdrop(win, 'hide', false);
   });
   win.on('minimize', () => {
     clearRestoreSettleTimers(win);
     windowHiddenSet.add(win);
-    if (useInProcessGlass()) return;
     syncWindowToBackdrop(win, 'minimize', false);
   });
   win.on('restore', () => {
     windowHiddenSet.delete(win);
     isAppHidden = false;
-    if (useInProcessGlass()) return;
     syncWindowToBackdrop(win, 'restore', true);
     scheduleRestoreSettle(win, 'restore');
   });
@@ -864,71 +866,83 @@ function attachBackdropWindowListeners(win) {
   win.on('focus', () => {
     windowHiddenSet.delete(win);
     isAppHidden = false;
-    if (useInProcessGlass()) return;
     syncWindowToBackdrop(win, 'focus', !win.isMinimized() ? true : undefined);
     scheduleRestoreSettle(win, 'focus');
   });
   win.on('blur', () => {
-    if (useInProcessGlass()) return;
     if (!isAppHidden && !windowHiddenSet.has(win) && win.isVisible() && !win.isMinimized()) {
       sendOrderToBackdrop(win);
     }
   });
   win.on('enter-full-screen', () => {
-    if (useInProcessGlass()) {
-      applyInProcessGlass(win, 'enter-full-screen');
-    } else {
-      syncWindowToBackdrop(win, 'enter-full-screen');
-    }
+    syncWindowToBackdrop(win, 'enter-full-screen');
     updateWindowFullscreenAttr(win, true);
   });
   win.on('leave-full-screen', () => {
-    if (useInProcessGlass()) {
-      applyInProcessGlass(win, 'leave-full-screen');
-    } else {
-      syncWindowToBackdrop(win, 'leave-full-screen');
-    }
+    syncWindowToBackdrop(win, 'leave-full-screen');
     updateWindowFullscreenAttr(win, false);
   });
   win.once('closed', () => {
     clearRestoreSettleTimers(win);
     windowHiddenSet.delete(win);
     windowLastLoggedVisibleMap.delete(win);
-    windowInProcessAttachedSet.delete(win);
-    windowInProcessLastStateMap.delete(win);
     clearCgRetryTimer(win);
     removeWindowFromBackdrop(winId);
   });
 }
 
 function wrapWindow(win, isTargetWindow = true) {
-  if (!win || win.isDestroyed() || rawSetVibrancyMap.has(win)) return;
-  const rawSetVibrancy = typeof win.setVibrancy === 'function' ? win.setVibrancy.bind(win) : () => {};
-  const rawSetBgColor = typeof win.setBackgroundColor === 'function' ? win.setBackgroundColor.bind(win) : () => {};
-  rawSetVibrancyMap.set(win, rawSetVibrancy);
-  rawSetBgColorMap.set(win, rawSetBgColor);
+  if (!win || win.isDestroyed() || wrappedWindowSet.has(win)) return;
+  wrappedWindowSet.add(win);
+
+  const rawSetVibrancy = typeof win.setVibrancy === 'function' ? win.setVibrancy.bind(win) : null;
+  const rawSetBgMaterial =
+    typeof win.setBackgroundMaterial === 'function' ? win.setBackgroundMaterial.bind(win) : null;
+  const rawSetBgColor = typeof win.setBackgroundColor === 'function' ? win.setBackgroundColor.bind(win) : null;
+
+  if (rawSetVibrancy) rawSetVibrancyMap.set(win, rawSetVibrancy);
+  if (rawSetBgMaterial) rawSetBgMaterialMap.set(win, rawSetBgMaterial);
+  if (rawSetBgColor) rawSetBgColorMap.set(win, rawSetBgColor);
+
   windowForceModeMap.set(win, isTargetWindow);
   managedWindows.add(win);
 
-  win.setVibrancy = (type) => {
-    if (currentCfg.enabled && currentCfg.backdrop && windowForceModeMap.get(win)) {
-      if (isLiquidGlassBackdrop(currentCfg.backdrop)) {
-        if (type !== null) {
-          log(`blocked Orca win.setVibrancy(${JSON.stringify(type)}) in liquid-glass mode on window id=${win.id}`);
-        }
-        return rawSetVibrancy(null);
-      }
-      if (type === null) {
-        log(`blocked Orca win.setVibrancy(null) on window id=${win.id}`);
-        return;
-      }
-    }
-    return rawSetVibrancy(type);
-  };
-
-  if (typeof win.setBackgroundColor === 'function') {
-    win.setBackgroundColor = (color) => {
+  if (IS_DARWIN && rawSetVibrancy) {
+    win.setVibrancy = (type) => {
       if (currentCfg.enabled && currentCfg.backdrop && windowForceModeMap.get(win)) {
+        if (isLiquidGlassBackdrop(currentCfg.backdrop)) {
+          if (type !== null) {
+            log(`blocked Orca win.setVibrancy(${JSON.stringify(type)}) in liquid-glass mode on window id=${win.id}`);
+          }
+          return rawSetVibrancy(null);
+        }
+        if (type === null) {
+          log(`blocked Orca win.setVibrancy(null) on window id=${win.id}`);
+          return;
+        }
+      }
+      return rawSetVibrancy(type);
+    };
+  }
+
+  if (IS_WIN32 && rawSetBgMaterial) {
+    win.setBackgroundMaterial = (material) => {
+      if (currentCfg.enabled && windowForceModeMap.get(win)) {
+        const desired = resolveWin32Material(currentCfg.backdrop);
+        if (desired !== 'none' && material !== desired) {
+          log(
+            `blocked Orca win.setBackgroundMaterial(${JSON.stringify(material)}) -> keeping ${JSON.stringify(desired)} on window id=${win.id}`
+          );
+          return rawSetBgMaterial(desired);
+        }
+      }
+      return rawSetBgMaterial(material);
+    };
+  }
+
+  if (rawSetBgColor) {
+    win.setBackgroundColor = (color) => {
+      if (windowForceModeMap.get(win) && isAnyBackdropActive()) {
         if (typeof color === 'string' && color.toLowerCase() !== '#00000000') {
           log(`blocked Orca win.setBackgroundColor(${JSON.stringify(color)}) on window id=${win.id}`);
           return rawSetBgColor('#00000000');
@@ -938,18 +952,25 @@ function wrapWindow(win, isTargetWindow = true) {
     };
   }
 
-  if (isTargetWindow && currentCfg.enabled && currentCfg.backdrop) {
+  if (isTargetWindow && isAnyBackdropActive()) {
     try {
-      rawSetBgColor('#00000000');
+      if (rawSetBgColor) rawSetBgColor('#00000000');
     } catch {}
   }
 
-  attachBackdropWindowListeners(win);
-
-  if (isTargetWindow && isLiquidGlassActive()) {
-    if (useInProcessGlass()) {
-      stopBackdropHelper('in-process-active');
-    } else {
+  if (IS_WIN32) {
+    attachWin32WindowListeners(win);
+    if (isTargetWindow && isWin32MaterialActive() && rawSetBgMaterial) {
+      try {
+        const material = resolveWin32Material(currentCfg.backdrop);
+        rawSetBgMaterial(material);
+      } catch (err) {
+        log(`initial win32 setBackgroundMaterial error (id=${win.id}): ${err && err.message ? err.message : String(err)}`);
+      }
+    }
+  } else if (IS_DARWIN) {
+    attachBackdropWindowListeners(win);
+    if (isTargetWindow && isLiquidGlassActive()) {
       ensureBackdropHelper();
       syncWindowToBackdrop(win, 'init');
     }
@@ -960,16 +981,45 @@ function wrapWindow(win, isTargetWindow = true) {
   });
 }
 
-function applyWindowBackdrop(win, { applyVibrancy = true, reason = 'apply' } = {}) {
+function applyWindowBackdrop(win, { applyVibrancy = true } = {}) {
   if (!win || win.isDestroyed()) return;
-  const rawSetVibrancy = rawSetVibrancyMap.get(win);
   const rawSetBgColor = rawSetBgColorMap.get(win);
-  if (!rawSetVibrancy) return;
   const isTarget = Boolean(windowForceModeMap.get(win));
+
+  if (IS_WIN32) {
+    const rawSetBgMaterial = rawSetBgMaterialMap.get(win);
+    try {
+      if (!currentCfg.enabled || !isTarget) {
+        if (rawSetBgMaterial) {
+          rawSetBgMaterial('none');
+          log(`disabled win32 backgroundMaterial on window id=${win.id}`);
+        }
+        return;
+      }
+      const material = resolveWin32Material(currentCfg.backdrop);
+      if (material === 'none') {
+        if (rawSetBgMaterial) {
+          rawSetBgMaterial('none');
+          log(`set win32 backgroundMaterial="none" on window id=${win.id}`);
+        }
+        return;
+      }
+      if (rawSetBgColor) rawSetBgColor('#00000000');
+      if (rawSetBgMaterial) {
+        rawSetBgMaterial(material);
+        log(`applied win32 backgroundMaterial=${JSON.stringify(material)} on window id=${win.id}`);
+      }
+    } catch (err) {
+      log(`applyWindowBackdrop win32 error (id=${win.id}): ${err && err.message ? err.message : String(err)}`);
+    }
+    return;
+  }
+
+  const rawSetVibrancy = rawSetVibrancyMap.get(win);
+  if (!rawSetVibrancy) return;
 
   try {
     if (!currentCfg.enabled || !currentCfg.backdrop || !isTarget) {
-      detachInProcessGlass(win, reason);
       rawSetVibrancy(null);
       removeWindowFromBackdrop(win.id);
       if (typeof win.setHasShadow === 'function') {
@@ -984,28 +1034,12 @@ function applyWindowBackdrop(win, { applyVibrancy = true, reason = 'apply' } = {
 
     if (isLiquidGlassBackdrop(currentCfg.backdrop)) {
       rawSetVibrancy(null);
-      if (useInProcessGlass()) {
-        removeWindowFromBackdrop(win.id);
-        if (typeof win.setHasShadow === 'function') {
-          win.setHasShadow(true);
-        }
-        const canAttachNow =
-          reason !== 'apply' ||
-          windowInProcessAttachedSet.has(win) ||
-          (win.webContents && !win.webContents.isLoadingMainFrame() && win.webContents.getURL());
-        if (canAttachNow) {
-          applyInProcessGlass(win, reason);
-        }
-      } else {
-        detachInProcessGlass(win, reason);
-        if (typeof win.setHasShadow === 'function') {
-          win.setHasShadow(false);
-        }
-        ensureBackdropHelper();
-        syncWindowToBackdrop(win, reason);
+      if (typeof win.setHasShadow === 'function') {
+        win.setHasShadow(false);
       }
+      ensureBackdropHelper();
+      syncWindowToBackdrop(win, 'apply');
     } else {
-      detachInProcessGlass(win, reason);
       removeWindowFromBackdrop(win.id);
       if (typeof win.setHasShadow === 'function') {
         win.setHasShadow(true);
@@ -1049,13 +1083,15 @@ function applyMainCss(wc) {
         const key = await wc.insertCSS(currentMainCss, { cssOrigin: 'author' });
         mainCssKeys.set(wc.id, key);
         const presetJson = JSON.stringify(currentCfg.preset);
-        const backdropJson = JSON.stringify(currentCfg.backdrop || 'off');
+        const backdropJson = JSON.stringify(getEffectiveBackdropLabel(currentCfg));
+        const platformJson = JSON.stringify(process.platform);
         const editorAttr = currentCfg.transparentEditor ? '1' : '0';
         await wc.executeJavaScript(
           `(() => {
             const el = document.documentElement;
             el.dataset.orcaGlass = ${presetJson};
             el.dataset.orcaBackdrop = ${backdropJson};
+            el.dataset.orcaPlatform = ${platformJson};
             el.dataset.orcaGlassEnabled = '1';
             el.dataset.orcaEditorTransparent = '${editorAttr}';
             el.dataset.windowMaterial = 'blur';
@@ -1178,18 +1214,6 @@ function hookMainWebContents(wc) {
   hookedMainWebContents.add(wc);
   mainWebContents.add(wc);
 
-  const attachInProcessGlassAfterLoad = () => {
-    if (!useInProcessGlass()) return;
-    const win = OrigBrowserWindow.fromWebContents(wc);
-    if (!win || win.isDestroyed() || !windowForceModeMap.get(win)) return;
-    applyInProcessGlass(win, 'did-finish-load');
-    if (typeof win.setWindowButtonVisibility === 'function') {
-      try {
-        win.setWindowButtonVisibility(true);
-      } catch {}
-    }
-  };
-
   // Defer attachment via setImmediate + dom-ready/did-finish-load so Orca's listener runs first
   setImmediate(() => ensureWebviewHookLast(wc));
 
@@ -1197,7 +1221,6 @@ function hookMainWebContents(wc) {
     ensureWebviewHookLast(wc);
     applyMainCss(wc);
   });
-  wc.once('did-finish-load', attachInProcessGlassAfterLoad);
   wc.on('did-finish-load', () => {
     ensureWebviewHookLast(wc);
     applyMainCss(wc);
@@ -1210,7 +1233,6 @@ function hookMainWebContents(wc) {
   if (!wc.isLoadingMainFrame() && wc.getURL()) {
     ensureWebviewHookLast(wc);
     applyMainCss(wc);
-    attachInProcessGlassAfterLoad();
   }
 }
 
@@ -1236,92 +1258,62 @@ const PatchedBrowserWindow = new Proxy(OrigBrowserWindow, {
   },
 });
 
-function createModuleProxy(loaded, overrides) {
-  return new Proxy(
-    {},
-    {
-      get(_t, prop) {
-        if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
-          return overrides[prop];
-        }
-        return loaded[prop];
-      },
-      has(_t, prop) {
-        return Object.prototype.hasOwnProperty.call(overrides, prop) || prop in loaded;
-      },
-      ownKeys() {
-        return Reflect.ownKeys(loaded);
-      },
-      getOwnPropertyDescriptor(_t, prop) {
-        if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
-          return {
-            enumerable: true,
-            configurable: true,
-            writable: true,
-            value: overrides[prop],
-          };
-        }
-        const desc = Object.getOwnPropertyDescriptor(loaded, prop);
-        if (!desc) return undefined;
-        return {
-          enumerable: desc.enumerable,
-          configurable: true,
-          get: () => loaded[prop],
-        };
-      },
+// Clone own property descriptors onto a plain object without invoking lazy getters.
+// Avoids Proxy invariant failures on Electron 45's non-configurable BrowserWindow getter.
+function createModuleOverride(loaded, overrides) {
+  const clone = {};
+  for (const key of Reflect.ownKeys(loaded)) {
+    if (Object.prototype.hasOwnProperty.call(overrides, key)) {
+      Object.defineProperty(clone, key, {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: overrides[key],
+      });
+      continue;
     }
-  );
-}
-
-let resignedAutoUpdater = null;
-try {
-  const resignedUpdaterMod = require(path.join(BASE_DIR, 'resigned-updater.cjs'));
-  if (
-    resignedUpdaterMod &&
-    typeof resignedUpdaterMod.isRunningResignedApp === 'function' &&
-    typeof resignedUpdaterMod.createResignedAutoUpdater === 'function' &&
-    resignedUpdaterMod.isRunningResignedApp(process.execPath, BASE_DIR)
-  ) {
-    resignedAutoUpdater = resignedUpdaterMod.createResignedAutoUpdater({
-      app,
-      baseDir: BASE_DIR,
-      log,
-    });
-    log(`in-app autoUpdater bridge active for Orca-Resigned.app (execPath=${process.execPath})`);
+    const desc = Object.getOwnPropertyDescriptor(loaded, key);
+    if (desc) {
+      Object.defineProperty(clone, key, desc);
+    }
   }
-} catch (err) {
-  resignedAutoUpdater = null;
-  log(`resigned-updater init error: ${err && err.message ? err.message : String(err)}`);
+  for (const key of Reflect.ownKeys(overrides)) {
+    if (!Object.prototype.hasOwnProperty.call(clone, key)) {
+      Object.defineProperty(clone, key, {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: overrides[key],
+      });
+    }
+  }
+  return clone;
 }
 
 // Hook Module._load before Orca's main entry executes require('electron')
-let electronProxy = null;
-let workerThreadsProxy = null;
-let childProcessProxy = null;
-const electronOverrides = { BrowserWindow: PatchedBrowserWindow };
-if (resignedAutoUpdater) {
-  electronOverrides.autoUpdater = resignedAutoUpdater;
-}
+let electronOverride = null;
+let workerThreadsOverride = null;
+let childProcessOverride = null;
 const origModuleLoad = Module._load;
 Module._load = function orcaGlassModuleLoad(request, _parent, _isMain) {
   const loaded = origModuleLoad.apply(this, arguments);
   if (request === 'electron' && loaded && loaded.BrowserWindow === OrigBrowserWindow) {
-    if (!electronProxy) {
-      electronProxy = createModuleProxy(loaded, electronOverrides);
+    if (!electronOverride) {
+      electronOverride = createModuleOverride(loaded, { BrowserWindow: PatchedBrowserWindow });
     }
-    return electronProxy;
+    return electronOverride;
   }
   if ((request === 'worker_threads' || request === 'node:worker_threads') && PatchedWorker && loaded) {
-    if (!workerThreadsProxy) {
-      workerThreadsProxy = createModuleProxy(loaded, { Worker: PatchedWorker });
+    if (!workerThreadsOverride) {
+      workerThreadsOverride = createModuleOverride(loaded, { Worker: PatchedWorker });
     }
-    return workerThreadsProxy;
+    return workerThreadsOverride;
   }
   if ((request === 'child_process' || request === 'node:child_process') && patchedFork && loaded) {
-    if (!childProcessProxy) {
-      childProcessProxy = createModuleProxy(loaded, { fork: patchedFork });
+    if (!childProcessOverride) {
+      childProcessOverride = createModuleOverride(loaded, { fork: patchedFork });
     }
-    return childProcessProxy;
+    return childProcessOverride;
   }
   return loaded;
 };
@@ -1340,11 +1332,12 @@ for (const win of OrigBrowserWindow.getAllWindows()) {
 
 app.on('browser-window-created', (_ev, win) => {
   if (!win || win.isDestroyed()) return;
-  if (!rawSetVibrancyMap.has(win)) {
+  if (!wrappedWindowSet.has(win)) {
     const wc = win.webContents;
-    const isTarget = constructingManaged !== null
-      ? constructingManaged
-      : Boolean(currentCfg.forceAllWindows && !wc?.isOffscreen?.());
+    const isTarget =
+      constructingManaged !== null
+        ? constructingManaged
+        : Boolean(currentCfg.forceAllWindows && !wc?.isOffscreen?.());
     wrapWindow(win, isTarget);
     if (isTarget) {
       if (constructingManaged === null) {
@@ -1355,73 +1348,75 @@ app.on('browser-window-created', (_ev, win) => {
   }
 });
 
-app.on('browser-window-focus', (_ev, win) => {
-  if (isLiquidGlassActive() && !useInProcessGlass() && managedWindows.has(win) && windowForceModeMap.get(win)) {
-    sendOrderToBackdrop(win);
-  }
-});
-
-app.on('hide', () => {
-  isAppHidden = true;
-  for (const win of managedWindows) {
-    clearRestoreSettleTimers(win);
-    if (isLiquidGlassActive() && !useInProcessGlass() && windowForceModeMap.get(win)) {
-      syncWindowToBackdrop(win, 'app-hide', false);
+if (IS_DARWIN) {
+  app.on('browser-window-focus', (_ev, win) => {
+    if (isLiquidGlassActive() && managedWindows.has(win) && windowForceModeMap.get(win)) {
+      sendOrderToBackdrop(win);
     }
-  }
-});
+  });
 
-app.on('show', () => {
-  isAppHidden = false;
-  if (!isLiquidGlassActive() || useInProcessGlass()) return;
-  for (const win of managedWindows) {
-    if (!windowForceModeMap.get(win) || win.isDestroyed()) continue;
-    windowHiddenSet.delete(win);
-    if (!win.isMinimized() && win.isVisible()) {
-      syncWindowToBackdrop(win, 'app-show', true);
+  app.on('hide', () => {
+    isAppHidden = true;
+    for (const win of managedWindows) {
+      clearRestoreSettleTimers(win);
+      if (isLiquidGlassActive() && windowForceModeMap.get(win)) {
+        syncWindowToBackdrop(win, 'app-hide', false);
+      }
     }
-    scheduleRestoreSettle(win, 'app-show', { clearStaleHiddenOnSettle: true });
-  }
-});
+  });
 
-app.on('activate', () => {
-  isAppHidden = false;
-  if (!isLiquidGlassActive() || useInProcessGlass()) return;
-  for (const win of managedWindows) {
-    if (!windowForceModeMap.get(win) || win.isDestroyed()) continue;
-    if (!win.isMinimized() && win.isVisible()) {
+  app.on('show', () => {
+    isAppHidden = false;
+    if (!isLiquidGlassActive()) return;
+    for (const win of managedWindows) {
+      if (!windowForceModeMap.get(win) || win.isDestroyed()) continue;
       windowHiddenSet.delete(win);
-      syncWindowToBackdrop(win, 'app-activate', true);
+      if (!win.isMinimized() && win.isVisible()) {
+        syncWindowToBackdrop(win, 'app-show', true);
+      }
+      scheduleRestoreSettle(win, 'app-show', { clearStaleHiddenOnSettle: true });
     }
-    scheduleRestoreSettle(win, 'app-activate', { clearStaleHiddenOnSettle: true });
-  }
-});
+  });
 
-app.whenReady().then(() => {
-  try {
-    if (electron.screen && typeof electron.screen.on === 'function') {
-      electron.screen.on('display-metrics-changed', () => {
-        if (!isLiquidGlassActive() || useInProcessGlass()) return;
-        for (const win of managedWindows) {
-          if (windowForceModeMap.get(win)) {
-            syncWindowToBackdrop(win, 'display-metrics-changed');
+  app.on('activate', () => {
+    isAppHidden = false;
+    if (!isLiquidGlassActive()) return;
+    for (const win of managedWindows) {
+      if (!windowForceModeMap.get(win) || win.isDestroyed()) continue;
+      if (!win.isMinimized() && win.isVisible()) {
+        windowHiddenSet.delete(win);
+        syncWindowToBackdrop(win, 'app-activate', true);
+      }
+      scheduleRestoreSettle(win, 'app-activate', { clearStaleHiddenOnSettle: true });
+    }
+  });
+
+  app.whenReady().then(() => {
+    try {
+      if (electron.screen && typeof electron.screen.on === 'function') {
+        electron.screen.on('display-metrics-changed', () => {
+          if (!isLiquidGlassActive()) return;
+          for (const win of managedWindows) {
+            if (windowForceModeMap.get(win)) {
+              syncWindowToBackdrop(win, 'display-metrics-changed');
+            }
           }
-        }
-      });
+        });
+      }
+    } catch (err) {
+      log(`screen.on setup error: ${err && err.message ? err.message : String(err)}`);
     }
-  } catch (err) {
-    log(`screen.on setup error: ${err && err.message ? err.message : String(err)}`);
-  }
-});
+  });
 
-const shutdownBackdrop = (reason) => {
-  isAppQuitting = true;
-  stopBackdropHelper(reason);
-};
+  const shutdownBackdrop = (reason) => {
+    isAppQuitting = true;
+    stopBackdropHelper(reason);
+  };
 
-app.on('before-quit', () => shutdownBackdrop('before-quit'));
-app.on('will-quit', () => shutdownBackdrop('will-quit'));
-process.on('exit', () => shutdownBackdrop('process-exit'));
+  app.on('before-quit', () => shutdownBackdrop('before-quit'));
+  app.on('will-quit', () => shutdownBackdrop('will-quit'));
+  process.on('exit', () => shutdownBackdrop('process-exit'));
+}
 
 app.on('web-contents-created', (_ev, wc) => {
   if (!wc || wc.isDestroyed() || hookedGuestWebContents.has(wc)) return;
@@ -1431,7 +1426,7 @@ app.on('web-contents-created', (_ev, wc) => {
   const ensureTransparentBg = (candidateUrl) => {
     if (wc.isDestroyed()) return;
     if (!(currentCfg.enabled && currentCfg.transparentPluginWebviews)) return;
-    const url = typeof candidateUrl === 'string' ? candidateUrl : (wc.getURL() || '');
+    const url = typeof candidateUrl === 'string' ? candidateUrl : wc.getURL() || '';
     if (url.startsWith('orca-plugin-frame://') && !isDeclarativeHostUrl(url)) {
       try {
         if (typeof wc.setBackgroundColor === 'function') {
@@ -1470,25 +1465,21 @@ function reloadAll(reason) {
   currentMainCss = buildMainCss(currentCfg);
   currentWebviewCss = buildWebviewCss(currentCfg);
   log(
-    `hot-reload (${reason}): enabled=${currentCfg.enabled} inProcess=${currentCfg.inProcessGlass} backdrop=${JSON.stringify(currentCfg.backdrop)} ` +
+    `hot-reload (${reason}): enabled=${currentCfg.enabled} backdrop=${JSON.stringify(currentCfg.backdrop)} ` +
+      `effectiveBackdrop=${JSON.stringify(getEffectiveBackdropLabel(currentCfg))} ` +
       `preset=${currentCfg.preset} cornerRadius=${currentCfg.cornerRadius}`
   );
 
-  if (!isLiquidGlassActive() || useInProcessGlass()) {
-    stopBackdropHelper(`reload:${reason}`);
-  } else {
-    ensureBackdropHelper();
+  if (IS_DARWIN) {
+    if (!isLiquidGlassActive()) {
+      stopBackdropHelper(`reload:${reason}`);
+    } else {
+      ensureBackdropHelper();
+    }
   }
 
-  const skipNativeThemeGlassUpdate =
-    reason === 'nativeTheme' &&
-    useInProcessGlass() &&
-    currentCfg.tintColorLight === currentCfg.tintColorDark;
-
-  if (!skipNativeThemeGlassUpdate) {
-    for (const win of managedWindows) {
-      applyWindowBackdrop(win, { applyVibrancy: true, reason });
-    }
+  for (const win of managedWindows) {
+    applyWindowBackdrop(win, { applyVibrancy: true });
   }
   for (const wc of mainWebContents) {
     applyMainCss(wc);
@@ -1505,11 +1496,12 @@ if (nativeTheme && typeof nativeTheme.on === 'function') {
 try {
   const watcher = fs.watch(BASE_DIR, (_eventType, filename) => {
     if (!filename) return;
-    if (filename !== 'config.json' && filename !== 'style.css' && filename !== 'webview.css') return;
+    const baseName = path.basename(String(filename));
+    if (baseName !== 'config.json' && baseName !== 'style.css' && baseName !== 'webview.css') return;
     if (reloadTimer) clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => {
       reloadTimer = null;
-      reloadAll(filename);
+      reloadAll(baseName);
     }, 150);
     if (typeof reloadTimer.unref === 'function') reloadTimer.unref();
   });
